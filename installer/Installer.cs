@@ -1,0 +1,181 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+internal sealed class Installer : Form
+{
+    private const string AppName = "Pukey Access";
+    private readonly bool english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "pt";
+    private readonly Button install;
+    private readonly Label status;
+    private readonly ProgressBar progress;
+    private bool installing;
+    private bool finished;
+
+    [STAThread]
+    private static void Main()
+    {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        Application.Run(new Installer());
+    }
+
+    private Installer()
+    {
+        Text = AppName + L(" Installer", " — Instalador");
+        StartPosition = FormStartPosition.CenterScreen;
+        AutoScaleMode = AutoScaleMode.Font;
+        ClientSize = new Size(470, 168);
+        MinimumSize = Size;
+        MaximizeBox = false;
+
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(16),
+            ColumnCount = 1,
+            RowCount = 3
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        status = new Label
+        {
+            Dock = DockStyle.Fill,
+            Text = L("Close the game, then press Enter to download and install the latest version.",
+                "Feche o jogo e pressione Enter para baixar e instalar a versão mais recente.")
+        };
+        progress = new ProgressBar
+        {
+            AccessibleName = L("Installation progress", "Progresso da instalação"),
+            Dock = DockStyle.Fill,
+            Height = 16,
+            Style = ProgressBarStyle.Marquee,
+            Visible = false
+        };
+        install = new Button
+        {
+            Text = L("&Install or update Pukey Access", "&Instalar ou atualizar o Pukey Access"),
+            AutoSize = true,
+            Anchor = AnchorStyles.Right,
+            Padding = new Padding(8, 3, 8, 3),
+            TabIndex = 0
+        };
+        install.Click += InstallClick;
+        layout.Controls.Add(status, 0, 0);
+        layout.Controls.Add(progress, 0, 1);
+        layout.Controls.Add(install, 0, 2);
+        Controls.Add(layout);
+        AcceptButton = install;
+        Shown += delegate { install.Focus(); };
+    }
+
+    private string L(string en, string pt)
+    {
+        return english ? en : pt;
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        e.Cancel = installing && e.CloseReason == CloseReason.UserClosing;
+        base.OnFormClosing(e);
+    }
+
+    private async void InstallClick(object sender, EventArgs e)
+    {
+        if (finished)
+        {
+            Close();
+            return;
+        }
+
+        installing = true;
+        install.Enabled = false;
+        progress.Visible = true;
+        status.Text = L("Checking GitHub and installing the latest version…",
+            "Consultando o GitHub e instalando a versão mais recente…");
+
+        string message;
+        bool succeeded = false;
+        try
+        {
+            var result = await Task.Run(() => RunInstallation(english, null));
+            succeeded = result.Item1 == 0;
+            message = result.Item2.Trim();
+            if (message.Length == 0)
+            {
+                message = succeeded
+                    ? L("Pukey Access is ready. Open the game in Steam with NVDA running.",
+                        "O Pukey Access está pronto. Abra o jogo pela Steam com o NVDA ativo.")
+                    : L("The installer stopped with exit code " + result.Item1 + ".",
+                        "O instalador terminou com o código " + result.Item1 + ".");
+            }
+        }
+        catch (Exception error)
+        {
+            message = error.Message;
+        }
+
+        installing = false;
+        finished = succeeded;
+        progress.Visible = false;
+        status.Text = message;
+        install.Text = succeeded ? L("&Close", "&Fechar") : L("&Try again", "&Tentar novamente");
+        install.Enabled = true;
+        MessageBox.Show(this, message, Text, MessageBoxButtons.OK,
+            succeeded ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+        install.Focus();
+    }
+
+    internal static Tuple<int, string> RunInstallation(bool english, string gameRoot)
+    {
+        string work = Path.Combine(Path.GetTempPath(), "PukeyAccessInstaller-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            foreach (string name in new[] { "Update.ps1", "Install.ps1" })
+            {
+                using (var source = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream(name)))
+                    File.WriteAllText(Path.Combine(work, name), source.ReadToEnd(), new UTF8Encoding(true));
+            }
+
+            const string command = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); " +
+                "& $env:PUKEY_ACCESS_UPDATE_SCRIPT -GameRoot $env:PUKEY_ACCESS_GAME_ROOT " +
+                "-English:($env:PUKEY_ACCESS_LANGUAGE -eq 'en') -ForInstaller; exit $LASTEXITCODE";
+            string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
+            string powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+            var start = new ProcessStartInfo(powershell, "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + encoded)
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+            start.EnvironmentVariables["PUKEY_ACCESS_UPDATE_SCRIPT"] = Path.Combine(work, "Update.ps1");
+            start.EnvironmentVariables["PUKEY_ACCESS_GAME_ROOT"] = gameRoot ?? "";
+            start.EnvironmentVariables["PUKEY_ACCESS_LANGUAGE"] = english ? "en" : "pt";
+            using (Process process = Process.Start(start))
+            {
+                Task<string> output = process.StandardOutput.ReadToEndAsync();
+                Task<string> errors = process.StandardError.ReadToEndAsync();
+                process.WaitForExit();
+                string message = output.Result.Trim();
+                if (message.Length == 0 && process.ExitCode != 0) message = errors.Result.Trim();
+                return Tuple.Create(process.ExitCode, message);
+            }
+        }
+        finally
+        {
+            Directory.Delete(work, true);
+        }
+    }
+}

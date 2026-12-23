@@ -1,25 +1,90 @@
 # Pukey Access
 
-Mod de acessibilidade para **PUKEY GODDESS SHOT TRICK** (*Drunken Goddess Reflux*) no Windows. Com NVDA e teclado, o mod dá acesso aos menus, à mão, às cartas, aos avisos do duelo e aos objetos interativos da exploração 3D.
+[Leia em português do Brasil](README.pt-BR.md)
 
-## Instalar
+Pukey Access is an accessibility mod for **PUKEY GODDESS SHOT TRICK**, also known as **Drunken Goddess Reflux**. It adds NVDA announcements and keyboard navigation for menus, duels, cards, and interactive objects in 3D exploration.
 
-1. Feche o jogo e baixe **PukeyAccess-Instalador.zip** na [página da versão mais recente](https://github.com/EoTutts/pukey-access/releases/latest).
-2. Extraia todo o conteúdo e abra **Instalar ou atualizar pelo GitHub.cmd**. O instalador baixa e verifica a versão mais recente e procura a pasta do jogo na Steam.
-3. Com o NVDA ativo, abra o jogo pela Steam. A ponte de fala inicia automaticamente. Pressione **F1** para ouvir a ajuda da tela atual.
+## Install
 
-Para instalar sem downloads durante a instalação, use **PukeyAccess-Windows-x64.zip** com **Instalar Pukey Access.cmd**. A instalação foi preparada para Windows x64 e testada com a versão 1.0.2 do jogo, build Steam 27430232, e o NVDA 2026.3.
+1. Close the game and download [PukeyAccess-Installer.exe](https://github.com/EoTutts/pukey-access/releases/latest/download/PukeyAccess-Installer.exe).
+2. Open the installer and press **Enter**. **Install or update Pukey Access** has focus when the window opens. The installer finds your Steam installation, downloads the latest stable mod release, and verifies the download.
+3. When the installer confirms completion, close it. Start NVDA and launch the game from Steam. Press **F1** for help on the current screen.
 
-## Atualizar
+You need 64-bit Windows, an internet connection, permission to write to the game folder, and a Steam installation of the game. The mod was tested with game version **1.0.2**, Steam build **27430232**, and **NVDA 2026.3**. The installer uses Portuguese or English according to the Windows display language. UE4SS and the NVDA bridge come with the mod.
 
-Em **Configurações**, pressione **Tab** até **Pukey Access**. Vá até **Buscar atualizações** e confirme com **Enter**. Se houver uma versão nova, o mod baixa e verifica o pacote, fecha o jogo normalmente, substitui a versão antiga e reabre pela Steam. Faça a busca depois de salvar seu progresso. As preferências e os demais mods são preservados.
+## Update
 
-O [manual do jogador](release/README.md) tem os atalhos, os modos de verbosidade, a caminhada automática, as instruções de remoção e a solução de problemas.
+With the game closed, open the same installer and press **Enter**. It checks for new releases each time.
 
-## Preparar uma release
+Inside the game, open **Settings**, press **Tab** until you reach **Pukey Access**, and choose **Check for updates**. Press **Enter** or click the option. If an update is available, the mod downloads and verifies it, closes the game normally, replaces the previous mod files, and launches the game again through Steam. Save your progress before updating. Your mod preferences and other installed mods are preserved.
 
-No Windows x64, execute `Pack.ps1` no PowerShell. O script chama `Build.ps1`, que verifica os arquivos do UE4SS e do NVDA Controller Client, compila a ponte e monta os dois ZIPs em `.local/release`. O jogo e o NVDA são obtidos separadamente.
+## Menus and settings
 
-Atualize `Version.txt` e publique uma release estável com a tag `v` seguida da versão, por exemplo `v1.0.0`. Anexe `PukeyAccess-Instalador.zip` e `PukeyAccess-Windows-x64.zip`. O atualizador consulta a release estável mais recente e usa o SHA-256 informado pelo GitHub para verificar o ZIP completo. [Documentação da API de releases do GitHub](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)
+Use the arrow keys to move through items in order, including across columns. Press **Enter** to confirm and **Esc** to go back. In Settings, **Tab** cycles through the tabs. On a slider, **Left** and **Right** change the value and keep the slider focused. **Up** and **Down** move between options.
 
-O pacote completo inclui os avisos de licença e a documentação das dependências. O código-fonte do NVDA Controller Client está no projeto NVDA. [Código-fonte do NVDA](https://github.com/nvaccess/nvda)
+In the **Pukey Access** tab, use **Up** and **Down** to choose an option, then **Left**, **Right**, or **Enter** to change it. Changes are saved immediately.
+
+| Option | Behavior |
+| --- | --- |
+| Mod language | Follow the game language or use Brazilian Portuguese or English for the mod's announcements. |
+| Subtitles | **Yes** shows dialogue subtitles and reads character dialogue with NVDA. **No** hides subtitles and disables NVDA reading of character dialogue. NVDA still reads menus, hints, and warnings. |
+| Verbosity | **Short** is the default and reads essentials. **Detailed** adds menu positions, card effects and requirements, and radar distances. |
+| Check for updates | Press **Enter** to look for a new stable release. |
+
+## Duels
+
+| Key | Action |
+| --- | --- |
+| **F1** | Read contextual help, visible hints, and details of the focused card. |
+| **F2** | Repeat the pending action or focused item. |
+| **T** | Read the turn and the full intoxication scores for you and Femme in either verbosity mode. |
+| **M** | Open or close the available status or hand panel. |
+| **B** | Read the drinks shown in the current roulette, including quantities and strengths. This still works after mixing. |
+| **C** | Read your coin balance. |
+
+- When you focus **Change drinks**, NVDA reads the price or tells you the exchange is free.
+- When asked to choose a glass, use **Left** or **Right** to hear its position and strength. Each glass stays hidden until the game reveals it. Press **Enter** to choose.
+- As you browse your hand, NVDA reads the card name and whether you can play it. In **Detailed** mode or with **F1**, it also reads the effect and required intoxication. If the game supplies a reason the card is unavailable, NVDA reads it.
+- If a card needs a target, the mod prompts you to choose. Use **Left** and **Right** to hear the valid targets, then press **Enter** to apply the card.
+- After a drink, **Short** announces whose intoxication changed and by how much. **Detailed** reads the full score.
+
+## 3D exploration
+
+1. Press **U** or **I** to select the previous or next interactive object in the loaded area, including distant objects. A short sound marks the selection.
+2. Listen for the selected object's positional beep. It pans left or right and repeats faster as you get closer.
+3. Press **P** to walk to the target. The camera faces the target while the mod looks for a route around obstacles. You can hear the character's footsteps. Press **P** again to cancel.
+4. When NVDA says the target is within reach, press **E**. The selected target takes priority even when the crosshair points elsewhere. Outside its range, **E** uses the game's usual interaction.
+
+Use **Up** or **Down** to walk forward or backward. Hold **Left** or **Right** to turn the camera and release the key to stop. **J** and **L** also turn the camera. **F5** faces the selected target and **F2** repeats its orientation. When the bathroom passage is open, automatic walking can reach the **Door to the bar**. NVDA reads the game's warning when an interaction triggers it.
+
+## Screen review
+
+| Shortcut | Action |
+| --- | --- |
+| **Ctrl+Shift+F6** | Repeat the focused item or start reviewing the current screen. |
+| **Ctrl+Shift+F7 / F8** | Read the previous or next item in the review list. |
+| **Ctrl+Shift+F9** | Refresh the review list and read from the beginning. |
+| **Ctrl+Shift+F10** | Repeat a visible hint, proximity warning, or last detected dialogue. |
+| **Ctrl+Shift+F12** | Stop NVDA speech. |
+
+## Troubleshooting
+
+- **The installer asks you to close the game.** Exit the game, wait for it to close, and select **Try again**.
+- **The installer cannot find the game.** In Steam, open **Properties**, **Installed Files**, then **Browse** to check that the game files are present. Run the installer again.
+- **Access denied.** Use a Windows account with write access to the game's Steam library folder.
+- **NVDA stays silent.** Confirm that NVDA is running, switch focus back to the game, and press **F1**. If needed, close the game and run the installer again.
+- **Character dialogue is silent.** Check **Subtitles** in the **Pukey Access** tab.
+- **Automatic walking stops early.** Listen for the warning. A closed door or blocked route may require an interaction or manual movement.
+- **UE4SS conflict.** The installer preserves an existing UE4SS installation with its `dwmapi.dll` loader. If that installation is incomplete, back up the loader and existing mods before repairing it.
+
+In-game testing covered the main menu, settings, the first duel, and several exploration interactions. Additional routes, the full set of cards, and a physical braille display still need testing. Text embedded in images or videos may be unavailable to screen review.
+
+## Uninstall
+
+Close the game. In the game's installation folder, open `PUKEY_GODDESS_SHOT_TRICK\Binaries\Win64\ue4ss\Mods`. Move the `PukeyAccess` folder out of `Mods` or delete it. If `mods.txt` has a line reading `PukeyAccess : 1`, remove that line and keep the other entries. Keep UE4SS installed if other mods use it. To remove your Pukey Access preferences as well, delete `%LOCALAPPDATA%\PukeyAccess.ini`.
+
+## Credits and release builds
+
+The radar uses the supplied `zone.ogg` selection sound and **Multimedia Internet CD-Rom Flash Beep Electronic 19** proximity sound. The Windows payload includes the licenses for **UE4SS** and the **NVDA Controller Client**, whose source is available from [NV Access](https://github.com/nvaccess/nvda).
+
+On 64-bit Windows, run `Pack.ps1` in PowerShell to build the bridge and standalone installer. The script verifies the dependency archives and builds **PukeyAccess-Installer.exe** and **PukeyAccess-Windows-x64.zip** in `.local/release`. For a new release, update `Version.txt`, create a stable GitHub release with the matching `vX.Y.Z` tag, and attach both files. The standalone installer and in-game updater download the ZIP, using the asset's SHA-256 digest from GitHub. [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)

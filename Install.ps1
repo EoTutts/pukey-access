@@ -1,10 +1,15 @@
 param(
     [string]$GameRoot,
     [string]$PackageRoot = $PSScriptRoot,
-    [switch]$LocateOnly
+    [switch]$LocateOnly,
+    [switch]$English
 )
 
 $ErrorActionPreference = 'Stop'
+function Text([string]$Portuguese, [string]$EnglishText) {
+    if ($English) { $EnglishText } else { $Portuguese }
+}
+
 $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -Name SteamPath -ErrorAction SilentlyContinue).SteamPath
 if (-not $GameRoot -and $steam) {
     $libraries = @($steam)
@@ -24,15 +29,15 @@ if (-not $GameRoot -and $steam) {
         }
     }
 }
-if (-not $GameRoot) { throw 'Instalação Steam ausente. Informe -GameRoot.' }
+if (-not $GameRoot) { throw (Text 'A Steam não encontrou o jogo. Instale PUKEY GODDESS SHOT TRICK pela Steam e tente novamente.' 'Steam could not find the game. Install PUKEY GODDESS SHOT TRICK through Steam and try again.') }
 $bin = Join-Path $GameRoot 'PUKEY_GODDESS_SHOT_TRICK/Binaries/Win64'
 $game = Join-Path $bin 'PUKEY_GODDESS_SHOT_TRICK-Win64-Shipping.exe'
-if (-not (Test-Path -LiteralPath $game)) { throw "Executável do jogo ausente em $bin." }
+if (-not (Test-Path -LiteralPath $game)) { throw (Text "Executável do jogo ausente em $bin." "The game executable was not found in $bin.") }
 $GameRoot = (Resolve-Path -LiteralPath $GameRoot).Path
 if ($LocateOnly) { return $GameRoot }
 $bin = Join-Path $GameRoot 'PUKEY_GODDESS_SHOT_TRICK/Binaries/Win64'
 if (Get-Process -Name 'PUKEY_GODDESS_SHOT_TRICK-Win64-Shipping' -ErrorAction SilentlyContinue) {
-    throw 'Feche o jogo antes de instalar ou atualizar o mod.'
+    throw (Text 'Feche o jogo antes de instalar ou atualizar o mod.' 'Close the game before installing or updating the mod.')
 }
 
 $dist = Join-Path $PackageRoot 'dist'
@@ -58,19 +63,19 @@ $loaderFiles = @(
     Join-Path $loaderSource 'Mods/mods.txt'
 )
 foreach ($file in @($bridge, $enabled) + $nvdaFiles + $scripts + $loaderFiles + $updateFiles) {
-    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Pacote incompleto. Arquivo ausente: $file" }
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw (Text "Pacote incompleto. Arquivo ausente: $file" "The package is incomplete. Missing file: $file") }
 }
 $loader = Join-Path $bin 'ue4ss'
 $proxy = Join-Path $bin 'dwmapi.dll'
 $hasProxy = Test-Path -LiteralPath $proxy
 $hasLoader = Test-Path -LiteralPath (Join-Path $loader 'UE4SS.dll')
-if ($hasProxy -and -not $hasLoader) { throw "Existe um dwmapi.dll de outra instalação em $bin." }
+if ($hasProxy -and -not $hasLoader) { throw (Text "Existe um dwmapi.dll de outra instalação em $bin." "A dwmapi.dll from another installation exists in $bin.") }
 if (-not $hasLoader) {
-    if (Test-Path -LiteralPath $loader) { throw "A pasta $loader já existe, mas está incompleta." }
+    if (Test-Path -LiteralPath $loader) { throw (Text "A pasta $loader já existe, mas está incompleta." "The existing $loader folder is incomplete.") }
     Copy-Item -LiteralPath $loaderSource -Destination $loader -Recurse
     Copy-Item -LiteralPath $proxySource -Destination $proxy
 } elseif (-not $hasProxy) {
-    throw "O UE4SS em $loader precisa de um carregador ativo para este jogo."
+    throw (Text "O UE4SS em $loader precisa de um carregador ativo para este jogo." "The UE4SS installation in $loader needs an active loader for this game.")
 }
 
 $modDir = Join-Path $loader 'Mods/PukeyAccess'
@@ -93,4 +98,4 @@ try {
         [IO.Directory]::Delete($transaction, $true)
     }
 }
-Write-Output "Pukey Access instalado em $modDir"
+Write-Output (Text "Pukey Access instalado em $modDir" "Pukey Access installed in $modDir")

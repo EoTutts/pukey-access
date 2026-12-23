@@ -1,34 +1,30 @@
 # Pukey Access
 
+[English README](README.md)
+
 Mod de acessibilidade para **PUKEY GODDESS SHOT TRICK**, também chamado **Drunken Goddess Reflux**. O mod permite usar o NVDA e o teclado para navegar pelos menus, acompanhar os duelos, escolher cartas e alvos e localizar objetos interativos na exploração 3D.
 
 ## Requisitos
 
 - Windows de 64 bits e o jogo instalado pela Steam. O mod foi validado na versão 1.0.2 do jogo, build Steam `27430232`. Atualizações do jogo podem afetar a compatibilidade.
 - NVDA instalado ou em execução como cópia portátil. A integração foi testada com o NVDA 2026.3.
-- Permissão para gravar na pasta do jogo. O pacote completo inclui o carregador UE4SS e a ponte do NVDA. O instalador pelo GitHub usa internet para buscar o pacote mais recente.
+- Internet para baixar a versão mais recente e permissão para gravar na pasta do jogo. O instalador baixa o carregador UE4SS e a ponte do NVDA junto com o mod.
 
 ## Instalação e atualização
 
-1. Feche o jogo. Na [página de versões do Pukey Access](https://github.com/EoTutts/pukey-access/releases/latest), baixe **PukeyAccess-Instalador.zip** e extraia todo o conteúdo.
-2. Na pasta extraída, execute **Instalar ou atualizar pelo GitHub.cmd**. Ele procura o jogo nas bibliotecas Steam, baixa a versão mais recente e verifica o SHA-256 publicado pelo GitHub.
-3. Aguarde a confirmação de instalação. Pressione uma tecla para fechar a janela.
+1. Feche o jogo e baixe [PukeyAccess-Installer.exe](https://github.com/EoTutts/pukey-access/releases/latest/download/PukeyAccess-Installer.exe).
+2. Abra o executável e pressione **Enter**. O botão **Instalar ou atualizar o Pukey Access** já estará em foco. O instalador localiza o jogo na Steam, baixa a versão estável mais recente e verifica o arquivo antes da instalação.
+3. Aguarde a confirmação de instalação e feche o instalador.
 4. Com o NVDA ativo, abra o jogo pelo botão **Jogar** da Steam. A ponte do NVDA inicia junto com o jogo.
 5. No menu inicial, pressione **F1** para ouvir a ajuda e use as setas para percorrer as opções.
 
-Se você preferir instalar sem internet, baixe **PukeyAccess-Windows-x64.zip**, extraia a pasta inteira e use **Instalar Pukey Access.cmd**.
+Você também pode abrir o mesmo executável para atualizar com o jogo fechado. Se já tiver a versão mais recente, o instalador avisa e mantém a instalação. A interface do instalador acompanha o idioma de exibição do Windows em português ou inglês.
 
 ### Atualizar dentro do jogo
 
 Abra **Configurações**, pressione **Tab** até **Pukey Access** e selecione **Buscar atualizações**. Pressione **Enter** ou clique nessa opção. O NVDA anuncia o início da busca. Se uma versão mais recente estiver disponível, o atualizador baixa e valida o pacote, solicita o encerramento normal do jogo, substitui a pasta do mod e reabre o jogo pela Steam. A ação reinicia a sessão, então use-a após salvar o progresso.
 
 Se o mod já estiver atualizado, uma janela informa a versão instalada e o jogo continua aberto. As preferências ficam em `%LOCALAPPDATA%\PukeyAccess.ini` e são preservadas. Os arquivos da versão anterior do Pukey Access são removidos após a substituição.
-
-Se a busca automática falhar, na Steam abra **Propriedades**, **Arquivos instalados**, **Explorar**. Copie o caminho da pasta aberta. Abra o PowerShell na pasta do pacote e execute o comando abaixo, trocando o caminho de exemplo pelo caminho copiado.
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Update.ps1" -GameRoot "D:\SteamLibrary\steamapps\common\PUKEY_GODDESS_SHOT_TRICK"
-```
 
 ## Menus e configurações
 
@@ -86,8 +82,9 @@ Quando a passagem está aberta, a caminhada automática pode chegar à **Porta p
 
 - **Sem fala ao abrir o jogo.** Verifique se o NVDA está ativo, volte o foco para a janela do jogo com **Alt+Tab** e pressione **F1**. Se continuar sem resposta, feche o jogo, execute novamente o instalador e abra o jogo pela Steam.
 - **O instalador pede para fechar o jogo.** Saia pelo menu do jogo, aguarde o encerramento e tente de novo.
+- **O instalador não encontra o jogo.** Na Steam, abra **Propriedades**, **Arquivos instalados**, **Explorar** para verificar se os arquivos do jogo estão disponíveis. Depois, execute o instalador novamente.
 - **Acesso negado.** Execute o instalador com uma conta que tenha permissão de gravar na biblioteca Steam do jogo.
-- **Falha ao buscar atualização.** Verifique a conexão e tente novamente. Se o jogo não encerrar normalmente, feche-o pelo menu e execute o instalador. Também é possível instalar pelo pacote completo.
+- **Falha ao buscar atualização.** Verifique a conexão e tente novamente. Se o jogo não encerrar normalmente, feche-o pelo menu e execute o instalador.
 - **Conflito com o carregador.** O instalador preserva instalações existentes do UE4SS com `dwmapi.dll` e acusa configurações incompletas. Guarde uma cópia do carregador e dos mods existentes antes de corrigir a instalação.
 - **Sem fala dos personagens.** Verifique **Legendas** na aba **Pukey Access**. A opção controla a leitura dessas falas.
 - **P para antes do alvo.** Ouça o aviso do NVDA. Portas fechadas e trechos sem uma rota transitável podem exigir uma interação ou deslocamento manual.
@@ -104,8 +101,7 @@ O UE4SS pode ser compartilhado por outros mods. Deixe o carregador instalado se 
 
 ## Conteúdo e créditos
 
-- **Instalar Pukey Access.cmd** abre o instalador. **Install.ps1** localiza o jogo e copia os arquivos para a pasta de mods.
-- **Instalar ou atualizar pelo GitHub.cmd** executa **Update.ps1**, que consulta a versão mais recente e baixa o pacote.
+- **PukeyAccess-Installer.exe** é o instalador para Windows. **PukeyAccess-Windows-x64.zip** é o pacote que ele e o atualizador do jogo baixam automaticamente.
 - **mod/PukeyAccess** contém os scripts Lua do mod. **dist/auto** contém a ponte de início automático com os dois sinais sonoros integrados.
 - O sinal de seleção usa o áudio `zone.ogg`, fornecido para o projeto. O sinal de proximidade usa **Multimedia Internet CD-Rom Flash Beep Electronic 19**.
 - O UE4SS, versão `v4.0.0-49-gb35c8f21`, acompanha seu arquivo de licença em `dist/loader/ue4ss/LICENSE`.
