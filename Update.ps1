@@ -29,6 +29,20 @@ function Restart-Game {
     Start-Process 'steam://rungameid/4150720'
 }
 
+function Get-ArchiveDigest([string]$Path) {
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $sha256 = [Security.Cryptography.SHA256]::Create()
+        try {
+            [BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-', '')
+        } finally {
+            $sha256.Dispose()
+        }
+    } finally {
+        $stream.Dispose()
+    }
+}
+
 try {
     try { $ownsLock = $lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $ownsLock = $true }
     if (-not $ownsLock) { throw 'Já há uma busca de atualizações em andamento.' }
@@ -76,7 +90,7 @@ try {
     New-Item -ItemType Directory -Path $work | Out-Null
     $archive = Join-Path $work $assetName
     Invoke-WebRequest -Uri $download -UseBasicParsing -OutFile $archive -TimeoutSec 90
-    if ((Get-Item -LiteralPath $archive).Length -ne $asset[0].size -or (Get-FileHash -LiteralPath $archive).Hash -ine $digest) {
+    if ((Get-Item -LiteralPath $archive).Length -ne $asset[0].size -or (Get-ArchiveDigest $archive) -ine $digest) {
         throw 'O pacote baixado não corresponde ao arquivo publicado.'
     }
 
