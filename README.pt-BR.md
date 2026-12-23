@@ -30,13 +30,15 @@ Se o mod já estiver atualizado, uma janela informa a versão instalada e o jogo
 
 As setas percorrem os itens em sequência, inclusive quando a tela tem mais de uma coluna. Use **Enter** para confirmar e **Esc** para voltar. Em **Configurações**, **Tab** alterna entre **Geral**, **Som**, **Idioma** e **Pukey Access**. Em um controle deslizante, **Esquerda** e **Direita** mudam o valor mantendo o foco no controle. **Cima** e **Baixo** passam para outra opção.
 
+Na vinheta de abertura, **Pular** recebe foco assim que fica disponível. Durante os eventos da história, use **Esc** para selecionar **Pular** e **Enter** para acionar. As setas ignoram essa opção nesses eventos.
+
 Na aba **Pukey Access**, use **Cima** e **Baixo** para escolher uma opção e **Esquerda**, **Direita** ou **Enter** para alterá-la. O mod salva as alterações imediatamente.
 
 | Opção | Comportamento |
 | --- | --- |
 | Idioma | Pode seguir o idioma do jogo, usar português ou inglês. |
 | Legendas | Em **Sim**, mostra as legendas de diálogo e lê as falas no NVDA. Em **Não**, oculta as legendas e silencia a leitura das falas pelo NVDA. Menus, dicas e avisos continuam sendo lidos. |
-| Verbosidade | **Curto** é o padrão. Lê o essencial, como o nome e o valor de um item de menu, a disponibilidade de uma carta ou a direção de um alvo. **Detalhado** acrescenta contexto, como posição do item, efeito e requisito de uma carta e distância do alvo no radar. |
+| Verbosidade | **Curto** é o padrão. Lê o essencial, como o nome e o valor de um item de menu ou a direção de um alvo. **Detalhado** acrescenta contexto, como a posição do item e a distância do alvo. Ambos os modos leem as informações completas das cartas. |
 | Buscar atualizações | Consulta a última versão estável no GitHub. Pressione **Enter** para buscar. |
 
 ## Duelo
@@ -52,7 +54,7 @@ Na aba **Pukey Access**, use **Cima** e **Baixo** para escolher uma opção e **
 
 - Ao focar **Trocar bebidas**, o NVDA anuncia o preço ou informa que a troca é grátis.
 - Quando for hora de escolher um copo, use **Esquerda** e **Direita** para ouvir a posição e o teor. O teor de um copo permanece oculto até o jogo revelá-lo. Pressione **Enter** para escolher.
-- Ao navegar pela mão, o NVDA anuncia o nome da carta e se ela pode ser usada. Em **Detalhado** ou com **F1**, também lê o efeito e a embriaguez exigida. O motivo de um bloqueio é lido quando o jogo o fornece.
+- Ao navegar pela mão, o NVDA anuncia o nome da carta, seu efeito, a embriaguez exigida e se ela pode ser usada, nos dois modos. O motivo de um bloqueio é lido quando o jogo o fornece. **F1** repete a descrição com a ajuda da etapa.
 - Se a carta exigir um alvo, o mod pede que você escolha. Use **Esquerda** e **Direita** para ouvir os alvos válidos em sequência e **Enter** para aplicar a carta.
 - Depois de cada dose, **Curto** anuncia apenas a alteração de embriaguez e de quem foi, por exemplo, “Embriaguez de Femme, mais 1”. **Detalhado** anuncia o placar completo.
 - O NVDA lê dicas de tela, como os avisos de descarte e seleção de alvo. Use **F1** para consultar as instruções da etapa.

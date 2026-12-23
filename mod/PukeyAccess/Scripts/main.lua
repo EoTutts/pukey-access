@@ -12,6 +12,13 @@ local TITLE_LINKS = {
     Button_StreamGuide = { "Text_StreamGuide", "Diretrizes de transmissão", "Streaming guidelines" },
     Button_Issue = { "Text_Issue", "Relatar um problema", "Report an issue" },
 }
+-- EBCS_SettingItem identifies the volume row even when its caption is outside the focused widget.
+local VOLUME_LABELS = {
+    [5] = { "Volume geral", "Master volume" },
+    [6] = { "Volume da música", "Music volume" },
+    [7] = { "Volume dos efeitos sonoros", "Sound effects volume" },
+    [8] = { "Volume das vozes", "Voice volume" },
+}
 local DUEL_HELP_PANELS = {
     "WB_MainGame_DrinkDeckBonus_C", "WB_Common_TrickCancelButton_C",
 }
@@ -31,6 +38,7 @@ local sequenceKey, sectionKey
 local english = false
 local returnGuard
 local gameplay, modSettings
+local bootSkipFocus, storySkip, storySkipSelected
 
 local function log(message)
     print("[PukeyAccess] " .. tostring(message))
@@ -130,7 +138,7 @@ local function initClasses()
         "BCS_FamTrickHelpDialogWidget", "BCS_SoulTrickHelpDialogWidget", "BCS_TipsListWidget",
         "BCS_OperateGuideItem",
         "BCS_ButtonGuideGlyph", "BCS_ChoiceListWidget", "BCS_DifficultySelectDialog",
-        "BCS_SettingMenuWidget", "BCS_SettingOptionList", "BCS_SettingTabButton" }) do
+        "BCS_SettingMenuWidget", "BCS_SettingOptionList", "BCS_SettingTabButton", "BCS_SettingVolumeRow" }) do
         if not valid(UI[name]) then UI[name] = StaticFindObject("/Script/Bacchus." .. name) end
     end
     for _, name in ipairs({ "UINavComponent", "UINavHorizontalComponent", "UINavSlider" }) do
@@ -233,6 +241,86 @@ local function currentMenu()
     return nil
 end
 
+local function findSkip(ownerClass)
+    for _, owner in ipairs(FindAllOf(ownerClass) or {}) do
+        local skip = field(owner, "SkipButton")
+        local button = field(skip, "SkipButton")
+        if call(owner, "IsInViewport") == true and visible(owner) and visible(skip) and visible(button)
+            and call(skip, "IsSkipAvailable") == true then
+            return skip, button, owner
+        end
+    end
+end
+
+local function skipHelp(opening)
+    if opening then
+        return english and "Skip. Press Enter to skip the opening." or "Pular. Pressione Enter para pular a abertura."
+    end
+    return english and "Press Escape to select Skip, then Enter to activate it."
+        or "Pressione Esc para selecionar Pular e Enter para acionar."
+end
+
+local function focusSkip(skip, button)
+    call(button, "SetFocus")
+    call(skip, "OnNavigationFocusChanged", true)
+end
+
+local function clearStoryFocus()
+    if call(storySkip, "IsFocusedByNavigation") == true then call(storySkip, "OnNavigationFocusChanged", false) end
+end
+
+local function disarmStorySkip()
+    if not valid(storySkip) then return end
+    if storySkipSelected then call(field(storySkip, "SkipButton"), "SetIsEnabled", false) end
+    storySkipSelected = nil
+    clearStoryFocus()
+end
+
+local function updateSkipFocus()
+    local boot, bootButton = findSkip("BCS_BootNoticeWidget")
+    local bootAddress = call(boot, "GetAddress")
+    if bootAddress and bootAddress ~= bootSkipFocus and call(bootButton, "GetIsEnabled") ~= false then
+        focusSkip(boot, bootButton)
+        if send("focus", skipHelp(true)) then bootSkipFocus = bootAddress end
+    elseif not bootAddress then
+        bootSkipFocus = nil
+    end
+    local skip, button, owner = findSkip("BCS_ComicEventWidget")
+    local address = call(skip, "GetAddress")
+    if address ~= call(storySkip, "GetAddress") then storySkipSelected = nil end
+    storySkip = skip
+    if not address then return end
+    if valid(field(owner, "ActiveSkipConfirm")) then storySkipSelected = nil end
+    if not storySkipSelected then
+        if call(button, "GetIsEnabled") ~= false then call(button, "SetIsEnabled", false) end
+        clearStoryFocus()
+    end
+end
+
+local function selectStorySkip(menu)
+    local skip, button, owner = findSkip("BCS_ComicEventWidget")
+    if not valid(skip) or valid(menu) or valid(field(owner, "ActiveSkipConfirm")) then return end
+    storySkip, storySkipSelected = skip, call(skip, "GetAddress")
+    call(button, "SetIsEnabled", true)
+    focusSkip(skip, button)
+    send("focus", english and "Skip. Press Enter to activate." or "Pular. Pressione Enter para acionar.")
+end
+
+local function confirmFocusedSkip(menu)
+    if valid(menu) then return false end
+    local skip, button, owner = findSkip("BCS_ComicEventWidget")
+    if storySkipSelected and storySkipSelected == call(skip, "GetAddress") and not valid(field(owner, "ActiveSkipConfirm")) then
+        if call(button, "HasAnyUserFocus") ~= true then call(skip, "HandleButtonClicked") end
+        return true
+    end
+    local boot, bootButton = findSkip("BCS_BootNoticeWidget")
+    if bootSkipFocus and bootSkipFocus == call(boot, "GetAddress") then
+        if call(bootButton, "HasAnyUserFocus") ~= true then call(boot, "HandleButtonClicked") end
+        return true
+    end
+    return false
+end
+
 gameplay = dofile(SCRIPT_DIRECTORY .. "/gameplay.lua") {
     safe = safe, call = call, field = field, valid = valid, text = text, name = widgetName, visible = visible,
     english = function() return english end,
@@ -268,8 +356,17 @@ local function describeControl(control, menu)
     if card then return card end
     local output, seen = {}, {}
     local replaceDrinks = gameplay.describeDrinkReplacement(control, menu)
+    local volume = isA(control, "BCS_SettingVolumeRow") and VOLUME_LABELS[field(control, "Item")]
     if replaceDrinks then
         append(output, seen, replaceDrinks)
+    elseif volume and not modSettings.detailed() then
+        append(output, seen, volume[english and 2 or 1])
+        local value = widgetText(field(control, "ValueText"))
+        if value == "" then
+            local normalized = call(field(control, "Slider"), "GetNormalizedValue")
+            if type(normalized) == "number" then value = ("%d%%"):format(math.floor(normalized * 100 + 0.5)) end
+        end
+        append(output, seen, value)
     else
         if modSettings.detailed() then
             inspect(control, output, seen, {
@@ -713,6 +810,7 @@ local function poll()
     readApproachMessage()
     gameplay.update(menu, dialogue)
     readHelp(menu)
+    updateSkipFocus()
 end
 
 local function collectReview()
@@ -776,7 +874,9 @@ end)
 
 local motionError
 LoopInGameThreadWithDelay(0, function()
-    if changingMap or not gameplay.motionActive() then return false end
+    if changingMap then return false end
+    if storySkip and not storySkipSelected then clearStoryFocus() end
+    if not gameplay.motionActive() then return false end
     local ok, err = pcall(function() gameplay.updateMotion(currentMenu(), dialogue) end)
     if not ok and err ~= motionError then log(err) end
     motionError = err
@@ -799,6 +899,8 @@ bind(Key.F1, function()
     if not visible(control) then control = focusedIn(menu, { count = 180 }, 0) end
     local action = gameplay.actionHelp(menu, control)
     if action and lastHelp then action = action .. " " .. lastHelp end
+    if not valid(menu) and findSkip("BCS_ComicEventWidget") then action = skipHelp(false) end
+    if not valid(menu) and findSkip("BCS_BootNoticeWidget") then action = skipHelp(true) end
     send("review", action or lastHelp or labels.help)
 end, {})
 bind(Key.F2, function()
@@ -822,22 +924,28 @@ bind(Key.L, function() gameplay.turnInExploration(currentMenu(), 1) end, {})
 bind(Key.E, function() gameplay.interactNearby(currentMenu(), dialogue, true) end, {})
 bind(Key.RETURN, function()
     local menu = currentMenu()
-    if not modSettings.confirm(menu) then gameplay.interactNearby(menu, dialogue, false) end
+    if not confirmFocusedSkip(menu) and not modSettings.confirm(menu) then gameplay.interactNearby(menu, dialogue, false) end
 end, {})
 bind(Key.TAB, nextSettingsTab, {})
 bind(Key.LEFT_ARROW, function()
+    disarmStorySkip()
     moveInSettings(-1)
     gameplay.turnInExploration(currentMenu(), -1, true)
 end, {})
 bind(Key.RIGHT_ARROW, function()
+    disarmStorySkip()
     moveInSettings(1)
     gameplay.turnInExploration(currentMenu(), 1, true)
 end, {})
+bind(Key.UP_ARROW, disarmStorySkip, {})
+bind(Key.DOWN_ARROW, disarmStorySkip, {})
 bind(Key.PAGE_UP, function() adjustSetting(currentMenu(), 1) end, {})
 bind(Key.PAGE_DOWN, function() adjustSetting(currentMenu(), -1) end, {})
 bind(Key.ESCAPE, function()
-    local settings = activeSettings(currentMenu())
+    local menu = currentMenu()
+    local settings = activeSettings(menu)
     if settings and returnGuard then call(settings, "RequestClose") end
+    selectStorySkip(menu)
 end, {})
 bind(Key.F12, function() send("stop") end)
 
@@ -851,6 +959,7 @@ local function resetScene()
     helpMessages, helpLines, lastHelp = {}, {}, nil
     sequenceKey, sectionKey = nil, nil
     focusText, lastDialogue, review, reviewIndex = nil, nil, {}, 0
+    bootSkipFocus, storySkip, storySkipSelected = nil, nil, nil
     scanCount = 0
 end
 

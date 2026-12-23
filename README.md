@@ -23,13 +23,15 @@ Inside the game, open **Settings**, press **Tab** until you reach **Pukey Access
 
 Use the arrow keys to move through items in order, including across columns. Press **Enter** to confirm and **Esc** to go back. In Settings, **Tab** cycles through the tabs. On a slider, **Left** and **Right** change the value and keep the slider focused. **Up** and **Down** move between options.
 
+The opening movie focuses **Skip** when it becomes available. During story events, press **Esc** to focus **Skip** and **Enter** to activate it. The arrow keys bypass **Skip** during those events.
+
 In the **Pukey Access** tab, use **Up** and **Down** to choose an option, then **Left**, **Right**, or **Enter** to change it. Changes are saved immediately.
 
 | Option | Behavior |
 | --- | --- |
 | Mod language | Follow the game language or use Brazilian Portuguese or English for the mod's announcements. |
 | Subtitles | **Yes** shows dialogue subtitles and reads character dialogue with NVDA. **No** hides subtitles and disables NVDA reading of character dialogue. NVDA still reads menus, hints, and warnings. |
-| Verbosity | **Short** is the default and reads essentials. **Detailed** adds menu positions, card effects and requirements, and radar distances. |
+| Verbosity | **Short** is the default and reads essentials. **Detailed** adds menu positions and radar distances. Both modes read full card information. |
 | Check for updates | Press **Enter** to look for a new stable release. |
 
 ## Duels
@@ -45,7 +47,7 @@ In the **Pukey Access** tab, use **Up** and **Down** to choose an option, then *
 
 - When you focus **Change drinks**, NVDA reads the price or tells you the exchange is free.
 - When asked to choose a glass, use **Left** or **Right** to hear its position and strength. Each glass stays hidden until the game reveals it. Press **Enter** to choose.
-- As you browse your hand, NVDA reads the card name and whether you can play it. In **Detailed** mode or with **F1**, it also reads the effect and required intoxication. If the game supplies a reason the card is unavailable, NVDA reads it.
+- As you browse your hand, NVDA reads the name, effects, required intoxication, and availability in both verbosity modes. If the game supplies a reason the card is unavailable, NVDA reads it. **F1** repeats the card information with contextual help.
 - If a card needs a target, the mod prompts you to choose. Use **Left** and **Right** to hear the valid targets, then press **Enter** to apply the card.
 - After a drink, **Short** announces whose intoxication changed and by how much. **Detailed** reads the full score.
 

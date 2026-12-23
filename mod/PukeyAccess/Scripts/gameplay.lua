@@ -148,14 +148,12 @@ return function(api)
         return name
     end
 
-    local function useMessage(menu, item, main, readOnly, detailed)
+    local function useMessage(menu, item, main, readOnly)
         if field(menu, "bDiscardMode") == true then
             if call(field(menu, "DiscardSelection"), "IsSelected", item) == true then
-                return detailed and phrase("Marcada para descarte. Enter desmarca.", "Marked for discard. Press Enter to unmark.")
-                    or phrase("Marcada para descarte.", "Marked for discard.")
+                return phrase("Marcada para descarte. Enter desmarca.", "Marked for discard. Press Enter to unmark.")
             end
-            return detailed and phrase("Enter marca esta carta para descarte.", "Press Enter to mark this card for discard.")
-                or phrase("Disponível para descarte.", "Available for discard.")
+            return phrase("Enter marca esta carta para descarte.", "Press Enter to mark this card for discard.")
         end
         if field(item, "bIsSealed") == true then
             return phrase("Não pode usar agora. Carta selada.", "Cannot use now. The card is sealed.")
@@ -180,8 +178,7 @@ return function(api)
             return phrase("Disponibilidade não informada pelo jogo.", "The game did not report availability.")
         end
         if readOnly then
-            return detailed and phrase("Atende às condições. Pode jogar na fase de truques.", "Requirements met. You can play it during the trick phase.")
-                or phrase("Disponível na fase de truques.", "Available during the trick phase.")
+            return phrase("Atende às condições. Pode jogar na fase de truques.", "Requirements met. You can play it during the trick phase.")
         end
         if call(find("BCS_InputLockSubsystem"), "IsInputLocked") == true then
             return phrase("Aguarde a ação atual para usar.", "Wait for the current action to finish.")
@@ -189,15 +186,14 @@ return function(api)
         return phrase("Pode usar agora.", "You can use it now.")
     end
 
-    function game.describeHandCard(control, menu, full)
+    function game.describeHandCard(control, menu)
         local readOnly = isClass(menu, "BCS_HandCheckWidget")
         if not readOnly and not isClass(menu, "BCS_HandCardsWidget") then return nil end
-        local detailed = full or api.detailed()
         local item = skillItem(control)
         if not item then
             if readOnly and api.name(control):match("^HandCard_") then
                 local details = api.read(field(menu, "Dialogue"))
-                if details ~= "" then return detailed and details or details:match("^(.-)%. ") or details end
+                if details ~= "" then return details end
             end
             return nil
         end
@@ -208,8 +204,7 @@ return function(api)
         local main = inPhase("BCS_MainGameSubsystem")
         local name = text(field(item, "ItemName"))
         if name == "" then name = phrase("Carta em foco", "Focused card") end
-        local availability = useMessage(menu, item, main, readOnly, detailed):gsub("%.$", "")
-        if not detailed then return name .. ". " .. availability end
+        local availability = useMessage(menu, item, main, readOnly):gsub("%.$", "")
         local library = StaticFindObject("/Script/Bacchus.Default__BCS_SkillDataFunctionLibrary")
         local rank = call(library, "GetEffectiveTrickRank", main, item)
         local requirement = call(library, "GetEffectiveTrickRequiredAlcohol", main, item)
@@ -1218,7 +1213,7 @@ return function(api)
             return phrase("Use as setas para escolher e Enter para confirmar. B lê as bebidas. C lê as moedas.",
                 "Use the arrows to choose and Enter to confirm. B reads the drinks. C reads your coins.")
         end
-        local card = game.describeHandCard(control, menu, true)
+        local card = game.describeHandCard(control, menu)
         if card then return card .. ". " .. phrase("Use as setas para navegar pela mão.", "Use the arrows to review the hand.") end
         if activeGlassHelp then return activeGlassHelp end
         local _, _, camera, origin = exploration(menu)
