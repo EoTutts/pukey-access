@@ -13,12 +13,12 @@ Mod de acessibilidade para **PUKEY GODDESS SHOT TRICK**, também chamado **Drunk
 ## Instalação e atualização
 
 1. Feche o jogo e baixe [PukeyAccess-Installer.exe](https://github.com/EoTutts/pukey-access/releases/latest/download/PukeyAccess-Installer.exe).
-2. Abra o executável e pressione **Enter**. O botão **Instalar ou atualizar o Pukey Access** já estará em foco. O instalador localiza o jogo na Steam, baixa a versão estável mais recente e verifica o arquivo antes da instalação.
-3. Aguarde a confirmação de instalação e feche o instalador.
-4. Com o NVDA ativo, abra o jogo pelo botão **Jogar** da Steam. A ponte do NVDA inicia junto com o jogo.
-5. No menu inicial, pressione **F1** para ouvir a ajuda e use as setas para percorrer as opções.
+2. Abra o executável. Use as setas para escolher **Português (Brasil)** ou **English** e pressione **Enter** ou selecione **Avançar**. O instalador começa em português do Brasil quando o idioma de exibição do Windows é português. Para os demais idiomas, começa em inglês.
+3. Selecione **Baixar e instalar** ou pressione **Enter** para iniciar. Selecione **Voltar** para trocar o idioma. O instalador localiza o jogo na Steam, baixa a versão estável mais recente e verifica o arquivo antes da instalação.
+4. Aguarde a confirmação de instalação e feche o instalador.
+5. Com o NVDA ativo, abra o jogo pelo botão **Jogar** da Steam. A ponte do NVDA inicia junto com o jogo. No menu inicial, pressione **F1** para ouvir a ajuda.
 
-Você também pode abrir o mesmo executável para atualizar com o jogo fechado. Se já tiver a versão mais recente, o instalador avisa e mantém a instalação. A interface do instalador acompanha o idioma de exibição do Windows em português ou inglês.
+Com o jogo fechado, você pode atualizar pelo mesmo executável. Escolha o idioma e selecione **Avançar** e **Baixar e instalar**. Se já tiver a versão mais recente, o instalador informa que o mod está atualizado.
 
 ### Atualizar dentro do jogo
 

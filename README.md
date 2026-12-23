@@ -7,14 +7,15 @@ Pukey Access is an accessibility mod for **PUKEY GODDESS SHOT TRICK**, also know
 ## Install
 
 1. Close the game and download [PukeyAccess-Installer.exe](https://github.com/EoTutts/pukey-access/releases/latest/download/PukeyAccess-Installer.exe).
-2. Open the installer and press **Enter**. **Install or update Pukey Access** has focus when the window opens. The installer finds your Steam installation, downloads the latest stable mod release, and verifies the download.
-3. When the installer confirms completion, close it. Start NVDA and launch the game from Steam. Press **F1** for help on the current screen.
+2. Open the installer. Use the arrow keys to choose **English** or **Português (Brasil)** and press **Enter** or select **Next**. Windows display language determines the initial selection. If Windows uses a language other than Portuguese, the installer starts in English.
+3. Choose **Download and install** or press **Enter** to start. Choose **Back** to change the language. The installer finds your Steam installation, downloads the latest stable mod release, and verifies the download.
+4. When the installer confirms completion, close it. Start NVDA and launch the game from Steam. Press **F1** for help on the current screen.
 
-You need 64-bit Windows, an internet connection, permission to write to the game folder, and a Steam installation of the game. The mod was tested with game version **1.0.2**, Steam build **27430232**, and **NVDA 2026.3**. The installer uses Portuguese or English according to the Windows display language. UE4SS and the NVDA bridge come with the mod.
+You need 64-bit Windows, an internet connection, permission to write to the game folder, and a Steam installation of the game. The mod was tested with game version **1.0.2**, Steam build **27430232**, and **NVDA 2026.3**. UE4SS and the NVDA bridge come with the mod.
 
 ## Update
 
-With the game closed, open the same installer and press **Enter**. It checks for new releases each time.
+With the game closed, open the same installer, choose a language, then select **Next** and **Download and install**. The installer checks for a new release each time.
 
 Inside the game, open **Settings**, press **Tab** until you reach **Pukey Access**, and choose **Check for updates**. Press **Enter** or click the option. If an update is available, the mod downloads and verifies it, closes the game normally, replaces the previous mod files, and launches the game again through Steam. Save your progress before updating. Your mod preferences and other installed mods are preserved.
 

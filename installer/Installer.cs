@@ -11,10 +11,13 @@ using System.Windows.Forms;
 internal sealed class Installer : Form
 {
     private const string AppName = "Pukey Access";
-    private readonly bool english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "pt";
-    private readonly Button install;
+    private readonly ComboBox language;
+    private readonly Button primary;
+    private readonly Button back;
     private readonly Label status;
     private readonly ProgressBar progress;
+    private bool english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "pt";
+    private bool choosingLanguage = true;
     private bool installing;
     private bool finished;
 
@@ -28,10 +31,9 @@ internal sealed class Installer : Form
 
     private Installer()
     {
-        Text = AppName + L(" Installer", " — Instalador");
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(470, 168);
+        ClientSize = new Size(470, 185);
         MinimumSize = Size;
         MaximizeBox = false;
 
@@ -40,46 +42,106 @@ internal sealed class Installer : Form
             Dock = DockStyle.Fill,
             Padding = new Padding(16),
             ColumnCount = 1,
-            RowCount = 3
+            RowCount = 4
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         status = new Label
         {
-            Dock = DockStyle.Fill,
-            Text = L("Close the game, then press Enter to download and install the latest version.",
-                "Feche o jogo e pressione Enter para baixar e instalar a versão mais recente.")
+            Dock = DockStyle.Fill
         };
+        language = new ComboBox
+        {
+            Dock = DockStyle.Top,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            TabIndex = 0
+        };
+        language.Items.AddRange(new object[] { "Português (Brasil)", "English" });
+        language.SelectedIndex = english ? 1 : 0;
         progress = new ProgressBar
         {
-            AccessibleName = L("Installation progress", "Progresso da instalação"),
             Dock = DockStyle.Fill,
             Height = 16,
             Style = ProgressBarStyle.Marquee,
             Visible = false
         };
-        install = new Button
+        var buttons = new FlowLayoutPanel
         {
-            Text = L("&Install or update Pukey Access", "&Instalar ou atualizar o Pukey Access"),
             AutoSize = true,
-            Anchor = AnchorStyles.Right,
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            TabIndex = 1
+        };
+        primary = new Button
+        {
+            AutoSize = true,
+            Padding = new Padding(8, 3, 8, 3),
+            TabIndex = 1
+        };
+        back = new Button
+        {
+            AutoSize = true,
             Padding = new Padding(8, 3, 8, 3),
             TabIndex = 0
         };
-        install.Click += InstallClick;
+        primary.Click += PrimaryClick;
+        back.Click += delegate { ShowLanguagePage(); };
+        language.SelectedIndexChanged += delegate
+        {
+            english = language.SelectedIndex == 1;
+            UpdateLanguagePage();
+        };
+        buttons.Controls.Add(primary);
+        buttons.Controls.Add(back);
         layout.Controls.Add(status, 0, 0);
-        layout.Controls.Add(progress, 0, 1);
-        layout.Controls.Add(install, 0, 2);
+        layout.Controls.Add(language, 0, 1);
+        layout.Controls.Add(progress, 0, 2);
+        layout.Controls.Add(buttons, 0, 3);
         Controls.Add(layout);
-        AcceptButton = install;
-        Shown += delegate { install.Focus(); };
+        AcceptButton = primary;
+        ShowLanguagePage();
+        Shown += delegate { language.Focus(); };
     }
 
     private string L(string en, string pt)
     {
         return english ? en : pt;
+    }
+
+    private void UpdateLanguagePage()
+    {
+        Text = AppName + L(" Installer — Language", " — Instalador — Idioma");
+        status.Text = L("Choose the installer language with the arrow keys. Select Next to continue.",
+            "Escolha o idioma do instalador com as setas. Selecione Avançar para continuar.");
+        language.AccessibleName = L("Installer language", "Idioma do instalador");
+        primary.Text = L("&Next", "&Avançar");
+    }
+
+    private void ShowLanguagePage()
+    {
+        choosingLanguage = true;
+        language.Visible = true;
+        back.Visible = false;
+        UpdateLanguagePage();
+        language.Focus();
+    }
+
+    private void ShowInstallPage()
+    {
+        choosingLanguage = false;
+        language.Visible = false;
+        Text = AppName + L(" Installer — Ready to install", " — Instalador — Pronto para instalar");
+        status.Text = L("Close the game before continuing. The installer will find the game in Steam and download the latest version of Pukey Access.",
+            "Feche o jogo antes de continuar. O instalador localizará o jogo na Steam e baixará a versão mais recente do Pukey Access.");
+        progress.AccessibleName = L("Installation progress", "Progresso da instalação");
+        primary.Text = L("&Download and install", "&Baixar e instalar");
+        back.Text = L("&Back", "&Voltar");
+        back.Visible = true;
+        primary.Focus();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -88,8 +150,13 @@ internal sealed class Installer : Form
         base.OnFormClosing(e);
     }
 
-    private async void InstallClick(object sender, EventArgs e)
+    private async void PrimaryClick(object sender, EventArgs e)
     {
+        if (choosingLanguage)
+        {
+            ShowInstallPage();
+            return;
+        }
         if (finished)
         {
             Close();
@@ -97,7 +164,8 @@ internal sealed class Installer : Form
         }
 
         installing = true;
-        install.Enabled = false;
+        primary.Enabled = false;
+        back.Enabled = false;
         progress.Visible = true;
         status.Text = L("Checking GitHub and installing the latest version…",
             "Consultando o GitHub e instalando a versão mais recente…");
@@ -127,11 +195,13 @@ internal sealed class Installer : Form
         finished = succeeded;
         progress.Visible = false;
         status.Text = message;
-        install.Text = succeeded ? L("&Close", "&Fechar") : L("&Try again", "&Tentar novamente");
-        install.Enabled = true;
+        primary.Text = succeeded ? L("&Close", "&Fechar") : L("&Try again", "&Tentar novamente");
+        primary.Enabled = true;
+        back.Enabled = true;
+        back.Visible = !succeeded;
         MessageBox.Show(this, message, Text, MessageBoxButtons.OK,
             succeeded ? MessageBoxIcon.Information : MessageBoxIcon.Error);
-        install.Focus();
+        primary.Focus();
     }
 
     internal static Tuple<int, string> RunInstallation(bool english, string gameRoot)
