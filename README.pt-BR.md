@@ -32,19 +32,38 @@ Quando houver uma atualização, escolha **Sim** para instalá-la e reiniciar o 
 
 | Teclas | Ação |
 | --- | --- |
-| **Setas**, **Enter**, **Esc** | Navegar, confirmar e voltar. |
-| **F1**, **F2** | Ajuda da tela e repetição do anúncio atual. |
-| **T**, **M** | Ler o placar e o turno do duelo, abrir ou fechar status/mão. |
-| **B**, **C** | Ler as bebidas e o saldo de moedas. |
-| **U**, **I** | Selecionar o objeto interativo anterior ou seguinte. |
-| **P**, **E**, **F5** | Iniciar/cancelar a caminhada automática, interagir e mirar no alvo. |
+| **Setas** | Navegar entre as opções. |
+| **Enter** | Confirmar a opção selecionada. |
+| **Esc** | Voltar ou cancelar. |
+| **Tab** | Avançar para a próxima aba das configurações. |
+| **Shift+Tab** | Retornar à aba anterior das configurações. |
+| **F1** | Ler a ajuda da tela atual. |
+| **F2** | Repetir o anúncio atual. |
+| **T** | Ler o placar e o turno do duelo. |
+| **M** | Abrir ou fechar status/mão. |
+| **B** | Ler as bebidas. |
+| **C** | Ler o saldo de moedas. |
+| **U** | Selecionar o objeto interativo anterior. |
+| **I** | Selecionar o próximo objeto interativo. |
+| **P** | Iniciar ou cancelar a caminhada automática. |
+| **E** | Interagir com o alvo. |
+| **F5** | Mirar no alvo selecionado. |
+| **Cima** | Caminhar para frente na exploração. |
+| **Baixo** | Caminhar para trás na exploração. |
+| **Esquerda** | Girar a câmera para a esquerda na exploração. |
+| **Direita** | Girar a câmera para a direita na exploração. |
+| **J** | Girar a câmera para a esquerda. |
+| **L** | Girar a câmera para a direita. |
 | **Ctrl+Shift+F6** | Repetir o foco ou iniciar a revisão de texto. |
-| **Ctrl+Shift+F7 / F8 / F9** | Texto anterior, próximo texto e atualizar a revisão. |
-| **Ctrl+Shift+F10 / F12** | Repetir a última dica/fala ou interromper a leitura. |
+| **Ctrl+Shift+F7** | Ler o texto anterior. |
+| **Ctrl+Shift+F8** | Ler o próximo texto. |
+| **Ctrl+Shift+F9** | Atualizar a revisão de texto. |
+| **Ctrl+Shift+F10** | Repetir a última dica ou fala. |
+| **Ctrl+Shift+F12** | Interromper a leitura. |
 
 Nos duelos, use as setas e Enter para selecionar cartas, copos e alvos. O NVDA anuncia os efeitos das cartas, a embriaguez necessária e a disponibilidade.
 
-Na exploração, o radar usa sons posicionais para orientar até os interagíveis. Use Cima/Baixo para caminhar e Esquerda/Direita ou J/L para girar. Pressione P para caminhar automaticamente até o alvo e E para interagir ao chegar ao alcance.
+Na exploração, o radar usa sons posicionais para orientar até os interagíveis. A caminhada automática leva ao alvo selecionado, permitindo interagir quando estiver ao alcance.
 
 Durante eventos da história, pressione Esc para focar Pular e Enter para confirmar.
 

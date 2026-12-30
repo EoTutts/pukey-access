@@ -32,19 +32,38 @@ When an update is available, choose **Yes** to install it and restart the game, 
 
 | Keys | Action |
 | --- | --- |
-| **Arrows**, **Enter**, **Esc** | Navigate, confirm and go back. |
-| **F1**, **F2** | Contextual help and repeat the current announcement. |
-| **T**, **M** | Read the duel score and turn, open or close status/hand. |
-| **B**, **C** | Read the drinks and coin balance. |
-| **U**, **I** | Select the previous or next interactive object. |
-| **P**, **E**, **F5** | Start/cancel auto-navigation, interact, and face the target. |
+| **Arrows** | Navigate between options. |
+| **Enter** | Confirm the selected option. |
+| **Esc** | Go back or cancel. |
+| **Tab** | Move to the next settings tab. |
+| **Shift+Tab** | Move to the previous settings tab. |
+| **F1** | Read contextual help. |
+| **F2** | Repeat the current announcement. |
+| **T** | Read the duel score and turn. |
+| **M** | Open or close status/hand. |
+| **B** | Read the drinks. |
+| **C** | Read the coin balance. |
+| **U** | Select the previous interactive object. |
+| **I** | Select the next interactive object. |
+| **P** | Start or cancel auto-navigation. |
+| **E** | Interact with the target. |
+| **F5** | Face the selected target. |
+| **Up** | Walk forward during exploration. |
+| **Down** | Walk backward during exploration. |
+| **Left** | Turn the camera left during exploration. |
+| **Right** | Turn the camera right during exploration. |
+| **J** | Turn the camera left. |
+| **L** | Turn the camera right. |
 | **Ctrl+Shift+F6** | Repeat focus or start screen review. |
-| **Ctrl+Shift+F7 / F8 / F9** | Previous text, next text, refresh review. |
-| **Ctrl+Shift+F10 / F12** | Repeat the last hint/dialogue, or stop speech. |
+| **Ctrl+Shift+F7** | Read the previous text. |
+| **Ctrl+Shift+F8** | Read the next text. |
+| **Ctrl+Shift+F9** | Refresh screen review. |
+| **Ctrl+Shift+F10** | Repeat the last hint or dialogue. |
+| **Ctrl+Shift+F12** | Stop speech. |
 
 During duels, use the arrows and Enter to select cards, glasses and targets. NVDA announces card effects, required intoxication and availability.
 
-In exploration, the radar uses positional sounds to guide you to interactive objects. Use Up/Down to walk and Left/Right or J/L to turn. Press P to walk automatically to the selected target, then E when it is within reach.
+In exploration, the radar uses positional sounds to guide you to interactive objects. The selected target can be reached automatically and interacted with when within reach.
 
 During story events, press Esc to focus Skip and Enter to confirm.
 

@@ -84,6 +84,7 @@ local translations = {
     ["%d of %d"] = { "%d de %d", "%d sur %d", "%d / %d" },
     ["Tab %d of %d. %s"] = { "Pestaña %d de %d. %s", "Onglet %d sur %d. %s", "Sekme %d / %d. %s" },
     ["Skip. Press Enter to skip the opening."] = { "Omitir. Pulsa Intro para saltar la introducción.", "Passer. Appuyez sur Entrée pour passer l'introduction.", "Atla. Açılışı atlamak için Enter'a basın." },
+    ["Press any key to start."] = { "Pulsa cualquier tecla para empezar.", "Appuyez sur n'importe quelle touche pour commencer.", "Başlamak için herhangi bir tuşa basın." },
     ["Press Escape to select Skip, then Enter to activate it."] = { "Pulsa Escape para seleccionar Omitir y luego Intro para activarlo.", "Appuyez sur Échap pour sélectionner Passer, puis Entrée pour l'activer.", "Atla seçeneğini seçmek için Escape, etkinleştirmek için Enter tuşuna basın." },
     ["Skip. Press Enter to activate."] = { "Omitir. Pulsa Intro para activar.", "Passer. Appuyez sur Entrée pour activer.", "Atla. Etkinleştirmek için Enter'a basın." },
     [" of "] = { " de ", " sur ", " / " },
@@ -881,7 +882,11 @@ local function helpText(widget, class)
         append(output, seen, widgetText(field(widget, name)))
     end
     inspect(widget, output, seen, { remaining = 500, skipButtons = true, skipDialogue = true }, 0)
-    if class == "BCS_InputGuideWidget" or class == "BCS_OperateGuideItem" then
+    if class == "BCS_BootNoticeWidget" and #output > 0 and call(field(widget, "SkipButton"), "IsSkipAvailable") ~= true then
+        local last = output[#output]
+        output[#output] = last .. (last:match("[.!?]$") and " " or ". ")
+            .. phrase("Pressione qualquer tecla para começar.", "Press any key to start.")
+    elseif class == "BCS_InputGuideWidget" or class == "BCS_OperateGuideItem" then
         local action = field(field(widget, "KeyGlyph"), "Action") or field(widget, "Action")
         local library = StaticFindObject("/Script/Bacchus.Default__BCS_ButtonGuideLibrary")
         if #output == 0 then
