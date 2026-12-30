@@ -4,10 +4,12 @@ return function(api)
     local name = "Pukey Access"
     local languages = { "game", "pt", "en", "es", "fr", "tr" }
     local path = (os.getenv("LOCALAPPDATA") or api.directory) .. "/PukeyAccess.ini"
-    local language, subtitles, detailed = 1, true, false
+    local language, subtitles, detailed, checkOnStartup = 1, true, false, true
     local page, attempted
     local hiddenCaptions = {}
     local hooks, activate = {}, nil
+    local modal, check, approvedUpdate, startupStarted, startupControls
+    local checkCounter = 0
 
     local file = io.open(path, "r")
     if file then
@@ -21,6 +23,8 @@ return function(api)
                 subtitles = value == "1"
             elseif key == "verbosity" and (value == "short" or value == "detailed") then
                 detailed = value == "detailed"
+            elseif key == "checkonstartup" and (value == "0" or value == "1") then
+                checkOnStartup = value == "1"
             end
         end
         file:close()
@@ -65,39 +69,48 @@ return function(api)
         end
     end
 
+    local function languageNames()
+        return { phrase("Mesmo do jogo", "Same as game"), "Português", "English", "Español", "Français", "Türkçe" }
+    end
+
     local function displayValues()
-        local languageNames = { phrase("Mesmo do jogo", "Same as game"), "Português", "English", "Español", "Français", "Türkçe" }
+        if not page then return end
         setText(field(page.rows[1], "NavText"), phrase("Idioma do mod", "Mod language"))
-        setText(field(page.rows[1], "ValueText"), languageNames[language])
+        setText(field(page.rows[1], "ValueText"), languageNames()[language])
         setText(field(page.rows[2], "NavText"), phrase("Legendas", "Subtitles"))
         setText(field(page.rows[2], "ValueText"), subtitles and phrase("Sim", "Yes") or phrase("Não", "No"))
         setText(field(page.rows[3], "NavText"), phrase("Verbosidade", "Verbosity"))
         setText(field(page.rows[3], "ValueText"), detailed and phrase("Detalhado", "Detailed") or phrase("Curto", "Short"))
-        setText(field(page.rows[4], "NavText"), phrase("Buscar atualizações", "Check for updates"))
-        setText(field(page.rows[4], "ValueText"), "")
+        setText(field(page.rows[4], "NavText"), phrase("Buscar por atualizações ao abrir o jogo", "Check for updates on startup"))
+        setText(field(page.rows[4], "ValueText"), checkOnStartup and phrase("Sim", "Yes") or phrase("Não", "No"))
+        setText(field(page.rows[5], "NavText"), phrase("Buscar atualizações", "Check for updates"))
+        setText(field(page.rows[5], "ValueText"), "")
         setText(field(page.menu, "DescriptionText"),
             phrase("As opções são salvas ao alterar. Legendas controlam o texto e a leitura das falas.",
                 "Changes are saved immediately. Subtitles control dialogue text and screen reader speech."))
     end
 
-    local function bindButton(button, slot)
+    local function bindButton(target, button, index, action)
         if not valid(button) then return false end
         -- The native switcher only registered the three original sections. Its
         -- spare no-argument section callbacks can relay the new native buttons.
-        local functionName = "OnSectionButtonPressed" .. (page.index + 1 + slot)
+        local functionName = "OnSectionButtonPressed" .. index
         if not hooks[functionName] then
             local path = "/Script/UINavigation.UINavWidget:" .. functionName
             hooks[functionName] = api.safe(function()
                 RegisterHook(path, function() end, function(context)
-                    local menu = context:get()
-                    if page and call(menu, "GetAddress") == page.address then activate(slot) end
+                    local address = call(context:get(), "GetAddress")
+                    local target = modal and modal.address == address and modal or page and page.address == address and page
+                    local action = target and target.actions and target.actions[index]
+                    if action then action() end
                 end)
                 return true
             end)
         end
         if not hooks[functionName] then return false end
         return api.safe(function()
-            button.OnClicked:Add(page.menu, functionName)
+            button.OnClicked:Add(target.menu, functionName)
+            target.actions[index] = action
             return true
         end) == true
     end
@@ -121,7 +134,7 @@ return function(api)
         local tab = call(library, "Create", menu, call(firstTab, "GetClass"), player)
         local rowClass = call(rowTemplate, "GetClass")
         local rows = {}
-        for i = 1, 4 do
+        for i = 1, 5 do
             rows[i] = call(library, "Create", menu, rowClass, player)
             if not valid(rows[i]) then
                 api.log("Could not create a native Pukey Access settings row.")
@@ -161,10 +174,14 @@ return function(api)
             end
         end
         page = { menu = menu, address = address, switcher = switcher, tabs = tabs, tab = tab,
-            rows = rows, index = count, clickBound = {} }
-        bindButton(field(tab, "SectionButton"), 0)
+            rows = rows, index = count, clickBound = {}, actions = {} }
+        local function bindRow(button, slot)
+            local index = page.index + 1 + slot
+            return bindButton(page, button, index, function() activate(slot) end)
+        end
+        bindRow(field(tab, "SectionButton"), 0)
         for i, row in ipairs(rows) do
-            page.clickBound[i] = bindButton(field(row, "NavButton"), i)
+            page.clickBound[i] = bindRow(field(row, "NavButton"), i)
         end
     end
 
@@ -218,16 +235,18 @@ return function(api)
         return false
     end
 
-    local function change(index, direction)
-        local nextLanguage = index == 1 and ((language - 1 + direction) % #languages + 1) or language
-        local nextSubtitles, nextDetailed = subtitles, detailed
+    local function change(index, value)
+        local nextLanguage = index == 1 and value or language
+        local nextSubtitles, nextDetailed, nextStartup = subtitles, detailed, checkOnStartup
         if index == 2 then nextSubtitles = not subtitles end
         if index == 3 then nextDetailed = not detailed end
+        if index == 4 then nextStartup = not checkOnStartup end
         local config = io.open(path, "w")
         local saved
         if config then
             local written = config:write("language=", languages[nextLanguage], "\nsubtitles=", nextSubtitles and "1" or "0",
-                "\nverbosity=", nextDetailed and "detailed" or "short", "\n")
+                "\nverbosity=", nextDetailed and "detailed" or "short",
+                "\ncheckonstartup=", nextStartup and "1" or "0", "\n")
             local closed = config:close()
             saved = written and closed
         end
@@ -236,28 +255,212 @@ return function(api)
             return
         end
         local subtitlesChanged = subtitles ~= nextSubtitles
-        language, subtitles, detailed = nextLanguage, nextSubtitles, nextDetailed
+        language, subtitles, detailed, checkOnStartup = nextLanguage, nextSubtitles, nextDetailed, nextStartup
         api.languageChanged()
         if subtitlesChanged then api.subtitlesChanged() end
         displayValues()
     end
 
-    local function checkForUpdates()
+    local function launchUpdater(arguments)
         local updater = api.directory .. "\\..\\Update.ps1"
         local script = io.open(updater, "rb")
         if not script or updater:find('[%%!"%c]') then
             if script then script:close() end
             api.send("review", phrase("O atualizador está indisponível. Execute o instalador do Pukey Access.",
                 "The updater is unavailable. Run the Pukey Access installer."))
-            return
+            return false
         end
         script:close()
-        api.send("review", phrase("Buscando atualizações. Se houver uma nova versão, o jogo será reiniciado.",
-            "Checking for updates. If a new version is available, the game will restart."))
         local launched = os.execute('start "" /b powershell.exe -NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "'
-            .. updater .. '" -InGame -Language ' .. api.language())
+            .. updater .. '" -InGame -Language ' .. api.language() .. arguments)
         if not launched then
             api.send("review", phrase("Não foi possível iniciar o atualizador.", "Could not start the updater."))
+        end
+        return launched == true or launched == 0
+    end
+
+    local function checkForUpdates(startup)
+        if check or approvedUpdate or (modal and modal.kind == "update") then
+            if not startup then api.send("review", phrase("Já há uma busca de atualizações em andamento.", "An update check is already in progress.")) end
+            return
+        end
+        local directory = os.getenv("LOCALAPPDATA") or api.directory
+        checkCounter = checkCounter + 1
+        local path = directory .. "\\PukeyAccess-check-" .. os.time() .. "-" .. math.random(100000, 999999) .. "-" .. checkCounter .. ".txt"
+        if path:find('[%%!"%c]') then return end
+        if not startup then api.send("review", phrase("Buscando atualizações.", "Checking for updates.")) end
+        if launchUpdater(' -CheckResultPath "' .. path .. '"') then
+            check = { path = path, started = os.time(), startup = startup }
+        end
+    end
+
+    function settings.startStartupCheck()
+        if startupStarted then return end
+        startupStarted = true
+        if checkOnStartup then checkForUpdates(true) end
+    end
+
+    local function closeModal(target)
+        if modal ~= target then return end
+        modal = nil
+        if call(target.menu, "IsInViewport") then call(target.menu, "ReturnToParent", false, 0) end
+    end
+
+    local function selectLanguage(target, index)
+        if modal ~= target then return end
+        closeModal(target)
+        change(1, index)
+        if page and selected() then call(page.rows[1], "SetFocus") end
+    end
+
+    local function openLanguage()
+        if modal or not page then return end
+        local library = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
+        local player = call(page.menu, "GetOwningPlayer")
+        local list = call(library, "Create", page.menu, field(page.menu, "OptionListClass"), player)
+        local panel, itemClass = field(list, "ItemPanel"), field(list, "ItemClass")
+        if not (valid(list) and valid(panel) and valid(itemClass)) then return end
+        local target = { kind = "language", menu = list, address = call(list, "GetAddress"), rows = {}, actions = {}, clickBound = {} }
+        modal = target
+        for index in ipairs(languages) do
+            local item = call(library, "Create", list, itemClass, player)
+            if not valid(item) then modal = nil; return end
+            target.rows[index] = item
+            call(panel, "AddChildToVerticalBox", item)
+            target.clickBound[index] = bindButton(target, field(item, "NavButton"), index, function()
+                selectLanguage(target, index)
+            end)
+        end
+        local root = field(list, "ListRoot")
+        local slot = field(root, "Slot")
+        call(root, "SetWidthOverride", 440)
+        call(slot, "SetAnchors", { Minimum = { X = 0.5, Y = 0.5 }, Maximum = { X = 0.5, Y = 0.5 } })
+        call(slot, "SetAlignment", { X = 0.5, Y = 0.5 })
+        call(slot, "SetPosition", { X = 0, Y = 0 })
+        local opened = call(page.menu, "GoToBuiltWidget", list, false, false, 100)
+        if not valid(opened) and not call(list, "IsInViewport") then modal = nil; return end
+        target.initialFocus = true
+    end
+
+    local function updateLanguageList(target)
+        for index, label in ipairs(languageNames()) do
+            local row = target.rows[index]
+            setText(field(row, "NavText") or namedChild(row, "NavText"), label)
+            if target.initialFocus then call(row, "SetChoiceSelected", index == language) end
+        end
+        if target.initialFocus then
+            call(target.rows[language], "SetFocus")
+            target.initialFocus = false
+        end
+    end
+
+    local function acceptUpdate(target, answer, native)
+        if modal ~= target then return end
+        if native then modal = nil else closeModal(target) end
+        if answer and target.version then approvedUpdate = target.version end
+    end
+
+    local function openUpdateDialog(menu, message, version)
+        if modal or not valid(menu) then return false end
+        local class = field(menu, "ConfirmDialogClass")
+        if not valid(class) then
+            local path = "/Game/Bacchus/Art/UI/Setting/WB_Setting_Confirm.WB_Setting_Confirm_C"
+            class = StaticFindObject(path)
+            if not valid(class) then class = api.safe(LoadAsset, path) end
+        end
+        if not valid(class) then return false end
+        local dialog = call(menu, "GoToWidget", class, false, false, 100)
+        if not valid(dialog) then return false end
+        local target = { kind = "update", version = version, menu = dialog, address = call(dialog, "GetAddress"), actions = {} }
+        modal = target
+        call(dialog, "SetMessage", FText(message))
+        local yes, no = field(dialog, "YesButton"), field(dialog, "NoButton")
+        target.rows = { yes, no }
+        if not hooks.submitAnswer then
+            hooks.submitAnswer = api.safe(function()
+                RegisterHook("/Script/Bacchus.BCS_SettingConfirmDialog:SubmitAnswer", function(context, answer)
+                    local current = modal
+                    if current and current.kind == "update" and current.address == call(context:get(), "GetAddress") then
+                        acceptUpdate(current, answer:get() == true, true)
+                    end
+                end)
+                return true
+            end)
+        end
+        target.clickBound = {
+            bindButton(target, field(yes, "NavButton"), 1, function() acceptUpdate(target, true) end),
+            bindButton(target, field(no, "NavButton"), 2, function() acceptUpdate(target, false) end),
+        }
+        if not version then
+            setText(field(yes, "NavText"), "OK")
+            call(no, "SetVisibility", 1)
+            call(yes, "SetFocus")
+        else
+            setText(field(yes, "NavText"), phrase("Sim", "Yes"))
+            setText(field(no, "NavText"), phrase("Não", "No"))
+            call(no, "SetFocus")
+        end
+        return true
+    end
+
+    local function updateCheck(menu)
+        if approvedUpdate then
+            local version = approvedUpdate
+            approvedUpdate = nil
+            api.send("review", phrase("Baixando a atualização. O jogo será reiniciado após a verificação.",
+                "Downloading the update. The game will restart after verification."))
+            launchUpdater(" -ApprovedVersion " .. version)
+        end
+        if not check then return end
+        if not check.state then
+            local file = io.open(check.path, "r")
+            if file then
+                local result = file:read("*a")
+                file:close()
+                os.remove(check.path)
+                check.state, check.version = result:match("^(%a+)\t([%d%.]*)$")
+                if not check.state then check.state = "error" end
+            elseif os.time() - check.started >= 35 then
+                check.state = "error"
+            end
+        end
+        local title = (call(menu, "GetFullName") or ""):match("^WB_Title_C ") ~= nil
+        if check.startup and title and not startupControls then
+            startupControls = {}
+            for _, name in ipairs({ "Button_NewGame", "Button_Continue", "Button_Challenge" }) do
+                local button = field(menu, name)
+                if valid(button) then
+                    startupControls[#startupControls + 1] = { button, call(button, "GetIsEnabled") }
+                    call(button, "SetIsEnabled", false)
+                end
+            end
+        end
+        local function restoreStartupControls()
+            for _, item in ipairs(startupControls or {}) do
+                if item[2] ~= nil then call(item[1], "SetIsEnabled", item[2]) end
+            end
+            startupControls = nil
+        end
+        if not check.state then return end
+        if check.startup and check.state ~= "available" then check = nil; restoreStartupControls(); return end
+        if not (title or api.isSettings(menu) or (call(menu, "GetFullName") or ""):match("^WB_GameMenu_C ")) or modal then return end
+        check.readyAt = check.readyAt or os.time()
+        local message, version
+        if check.state == "available" and check.version:match("^%d+%.%d+%.%d+$") then
+            version = check.version
+            message = phrase("Pukey Access %s está disponível. Deseja atualizar agora? O jogo será reiniciado.",
+                "Pukey Access %s is available. Update now? The game will restart."):format(version)
+        elseif check.state == "current" then
+            message = phrase("O Pukey Access %s está atualizado.", "Pukey Access %s is up to date."):format(check.version)
+        else
+            message = phrase("Não foi possível buscar atualizações.", "Could not check for updates.")
+        end
+        if openUpdateDialog(menu, message, version) then check = nil; restoreStartupControls()
+        elseif os.time() - check.readyAt >= 10 then
+            if not check.startup then api.send("review", phrase("Não foi possível abrir a confirmação de atualização.",
+                "Could not open the update confirmation.")) end
+            check = nil
+            restoreStartupControls()
         end
     end
 
@@ -266,7 +469,9 @@ return function(api)
             switchToMod()
         elseif selected() then
             call(page.rows[slot], "SetFocus")
-            if slot == 4 then checkForUpdates() else change(slot, 1) end
+            if slot == 1 then openLanguage()
+            elseif slot == 5 then checkForUpdates(false)
+            else change(slot) end
         end
     end
 
@@ -279,22 +484,47 @@ return function(api)
     end
 
     function settings.adjust(menu, direction)
+        if modal and modal.address == call(menu, "GetAddress") then return false end
         local row = focusedRow(menu)
         if row then
-            if row ~= 4 then change(row, direction) end
+            if row >= 2 and row <= 4 then change(row) end
             return true
         end
         return false
     end
 
     function settings.confirm(menu)
+        if modal and modal.address == call(menu, "GetAddress") then
+            local target = modal
+            local focus = call(field(menu, "CurrentComponent"), "GetAddress")
+            for index, row in ipairs(target.rows or {}) do
+                if focus == call(row, "GetAddress") and not target.clickBound[index] then
+                    if target.kind == "language" then selectLanguage(target, index)
+                    else acceptUpdate(target, index == 1) end
+                    break
+                end
+            end
+            return true
+        end
         local row = focusedRow(menu)
         if not row then return false end
         if not page.clickBound[row] then activate(row) end
         return true
     end
 
+    function settings.cancel(menu)
+        if not modal then return false end
+        if modal.address == call(menu, "GetAddress") or not call(modal.menu, "IsInViewport") then
+            closeModal(modal)
+            return true
+        end
+        return false
+    end
+
     function settings.update(menu)
+        if modal and not call(modal.menu, "IsInViewport") then modal = nil end
+        if modal and modal.kind == "language" then updateLanguageList(modal) end
+        updateCheck(menu)
         settings.ensure(menu)
         if belongs(menu) then
             synchronize()
@@ -327,7 +557,8 @@ return function(api)
     end
 
     function settings.reset()
-        page, attempted = nil, nil
+        page, attempted, modal = nil, nil, nil
+        startupControls = nil
     end
 
     return settings

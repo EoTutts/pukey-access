@@ -3,7 +3,9 @@ param(
     [switch]$InGame,
     [switch]$English,
     [switch]$ForInstaller,
-    [ValidateSet('pt', 'en', 'es', 'fr', 'tr')][string]$Language
+    [ValidateSet('pt', 'en', 'es', 'fr', 'tr')][string]$Language,
+    [string]$CheckResultPath,
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$ApprovedVersion
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,6 +35,7 @@ $localized = @{
     'The game did not exit normally. Close it and run the installer.' = @('El juego no se cerró normalmente. Ciérralo y ejecuta el instalador.', "Le jeu ne s’est pas fermé normalement. Fermez-le et lancez l’installateur.", 'Oyun normal şekilde kapanmadı. Oyunu kapatıp yükleyiciyi çalıştırın.')
     'The NVDA bridge is still running.' = @('El puente de NVDA sigue ejecutándose.', "Le pont NVDA est toujours en cours d’exécution.", 'NVDA köprüsü hâlâ çalışıyor.')
     'Pukey Access could not update.' = @('No se pudo actualizar Pukey Access.', 'Impossible de mettre à jour Pukey Access.', 'Pukey Access güncellenemedi.')
+    'The update must be confirmed in the game. Check for updates again.' = @('Debes confirmar la actualización en el juego. Vuelve a buscar actualizaciones.', 'Vous devez confirmer la mise à jour dans le jeu. Recherchez à nouveau les mises à jour.', 'Güncelleme oyun içinde onaylanmalıdır. Güncellemeleri yeniden denetleyin.')
     'Pukey Access {0} is up to date.' = @('Pukey Access {0} está actualizado.', 'Pukey Access {0} est à jour.', 'Pukey Access {0} güncel.')
     'Pukey Access {0} is installed. Open the game in Steam with NVDA running.' = @('Pukey Access {0} está instalado. Abre el juego en Steam con NVDA activo.', 'Pukey Access {0} est installé. Lancez le jeu dans Steam avec NVDA actif.', 'Pukey Access {0} kuruldu. NVDA çalışırken oyunu Steam üzerinden açın.')
     'Missing file in the package: {0}' = @('Falta un archivo en el paquete: {0}', 'Fichier manquant dans le paquet : {0}', 'Pakette eksik dosya: {0}')
@@ -45,6 +48,17 @@ function Text([string]$Portuguese, [string]$EnglishText) {
         return $localized[$EnglishText][$languageIndex[$Language]]
     }
     return $EnglishText
+}
+
+function Write-CheckResult([string]$State, [string]$Version = '') {
+    $result = [IO.Path]::GetFullPath($CheckResultPath)
+    $temporary = $result + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
+    try {
+        [IO.File]::WriteAllText($temporary, "$State`t$Version", [Text.UTF8Encoding]::new($false))
+        [IO.File]::Move($temporary, $result)
+    } finally {
+        if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
+    }
 }
 
 function Report([string]$Message, [bool]$Failed = $false) {
@@ -144,6 +158,7 @@ try {
         if ($recorded -match '^[0-9]+\.[0-9]+\.[0-9]+$') { $current = [version]$recorded }
     }
     if ($current -ge $version) {
+        if ($CheckResultPath) { Write-CheckResult 'current' "$current"; return }
         Report-Progress 100 (Text 'O mod está atualizado.' 'The mod is up to date.')
         $message = (Text 'Pukey Access {0} está atualizado.' 'Pukey Access {0} is up to date.') -f $current
         Report $message
@@ -158,6 +173,10 @@ try {
     $download = "https://github.com/$repository/releases/download/$($release.tag_name)/$assetName"
     if ($asset[0].browser_download_url -ine $download -or $asset[0].size -le 0 -or $asset[0].size -gt 64MB) {
         throw (Text 'O endereço ou o tamanho do pacote é inválido.' 'The download URL or package size is invalid.')
+    }
+    if ($CheckResultPath) { Write-CheckResult 'available' "$version"; return }
+    if ($InGame -and $ApprovedVersion -ne "$version") {
+        throw (Text 'A atualização precisa ser confirmada no jogo. Busque atualizações novamente.' 'The update must be confirmed in the game. Check for updates again.')
     }
     $tempRoot = (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path
     $work = Join-Path $tempRoot ('PukeyAccess-' + [Guid]::NewGuid().ToString('N'))
@@ -228,8 +247,12 @@ try {
     }
 } catch {
     $exitCode = 1
-    $message = Text 'Não foi possível atualizar o Pukey Access.' 'Pukey Access could not update.'
-    Report "$message`n$($_.Exception.Message)" $true
+    if ($CheckResultPath) {
+        Write-CheckResult 'error'
+    } else {
+        $message = Text 'Não foi possível atualizar o Pukey Access.' 'Pukey Access could not update.'
+        Report "$message`n$($_.Exception.Message)" $true
+    }
     if ($restart) { Restart-Game }
 } finally {
     try {

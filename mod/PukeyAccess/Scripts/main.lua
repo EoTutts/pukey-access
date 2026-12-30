@@ -54,10 +54,17 @@ local translations = {
     ["Detailed"] = { "Detallado", "Détaillé", "Ayrıntılı" },
     ["Short"] = { "Breve", "Court", "Kısa" },
     ["Check for updates"] = { "Buscar actualizaciones", "Rechercher des mises à jour", "Güncellemeleri denetle" },
+    ["Check for updates on startup"] = { "Buscar actualizaciones al iniciar", "Mises à jour au démarrage", "Açılışta güncellemeleri denetle" },
+    ["An update check is already in progress."] = { "Ya se están buscando actualizaciones.", "Une recherche de mises à jour est déjà en cours.", "Güncelleme denetimi zaten sürüyor." },
+    ["Checking for updates."] = { "Buscando actualizaciones.", "Recherche de mises à jour.", "Güncellemeler denetleniyor." },
+    ["Pukey Access %s is available. Update now? The game will restart."] = { "Pukey Access %s está disponible. ¿Actualizar ahora? El juego se reiniciará.", "Pukey Access %s est disponible. Mettre à jour maintenant ? Le jeu redémarrera.", "Pukey Access %s mevcut. Şimdi güncellensin mi? Oyun yeniden başlatılacak." },
+    ["Downloading the update. The game will restart after verification."] = { "Descargando la actualización. El juego se reiniciará tras verificarla.", "Téléchargement de la mise à jour. Le jeu redémarrera après vérification.", "Güncelleme indiriliyor. Doğrulamanın ardından oyun yeniden başlatılacak." },
+    ["Pukey Access %s is up to date."] = { "Pukey Access %s está actualizado.", "Pukey Access %s est à jour.", "Pukey Access %s güncel." },
+    ["Could not check for updates."] = { "No se pudo buscar actualizaciones.", "Impossible de rechercher les mises à jour.", "Güncellemeler denetlenemedi." },
+    ["Could not open the update confirmation."] = { "No se pudo abrir la confirmación de actualización.", "Impossible d'ouvrir la confirmation de mise à jour.", "Güncelleme onayı açılamadı." },
     ["Changes are saved immediately. Subtitles control dialogue text and screen reader speech."] = { "Los cambios se guardan inmediatamente. Los subtítulos controlan el texto de los diálogos y su lectura por el lector de pantalla.", "Les modifications sont enregistrées immédiatement. Les sous-titres contrôlent le texte des dialogues et sa lecture par le lecteur d'écran.", "Değişiklikler hemen kaydedilir. Altyazılar diyalog metnini ve ekran okuyucunun konuşmasını kontrol eder." },
     ["Could not save mod preferences."] = { "No se pudieron guardar las preferencias del mod.", "Impossible d'enregistrer les préférences du mod.", "Mod tercihleri kaydedilemedi." },
     ["The updater is unavailable. Run the Pukey Access installer."] = { "El actualizador no está disponible. Ejecuta el instalador de Pukey Access.", "Le programme de mise à jour est indisponible. Lancez l'installateur de Pukey Access.", "Güncelleyici kullanılamıyor. Pukey Access yükleyicisini çalıştırın." },
-    ["Checking for updates. If a new version is available, the game will restart."] = { "Buscando actualizaciones. Si hay una versión nueva, se reiniciará el juego.", "Recherche de mises à jour. Si une nouvelle version est disponible, le jeu redémarrera.", "Güncellemeler denetleniyor. Yeni bir sürüm varsa oyun yeniden başlatılacak." },
     ["Could not start the updater."] = { "No se pudo iniciar el actualizador.", "Impossible de lancer le programme de mise à jour.", "Güncelleyici başlatılamadı." },
     ["Master volume"] = { "Volumen general", "Volume général", "Genel ses düzeyi" },
     ["Music volume"] = { "Volumen de la música", "Volume de la musique", "Müzik ses düzeyi" },
@@ -1179,6 +1186,7 @@ bind(Key.PAGE_UP, function() adjustSetting(currentMenu(), 1) end, {})
 bind(Key.PAGE_DOWN, function() adjustSetting(currentMenu(), -1) end, {})
 bind(Key.ESCAPE, function()
     local menu = currentMenu()
+    if modSettings.cancel(menu) then return end
     local settings = activeSettings(menu)
     if settings and returnGuard then call(settings, "RequestClose") end
     selectStorySkip(menu)
@@ -1210,4 +1218,5 @@ RegisterLoadMapPostHook(function()
 end)
 
 startBridge()
+modSettings.startStartupCheck()
 log("Loaded. F1 for help.")
