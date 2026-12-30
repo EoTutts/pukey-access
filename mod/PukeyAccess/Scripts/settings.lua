@@ -2,7 +2,7 @@ return function(api)
     local call, field, valid = api.call, api.field, api.valid
     local settings = {}
     local name = "Pukey Access"
-    local languages = { "game", "pt", "en" }
+    local languages = { "game", "pt", "en", "es", "fr", "tr" }
     local path = (os.getenv("LOCALAPPDATA") or api.directory) .. "/PukeyAccess.ini"
     local language, subtitles, detailed = 1, true, false
     local page, attempted
@@ -26,9 +26,7 @@ return function(api)
         file:close()
     end
 
-    local function phrase(pt, en)
-        return api.english() and en or pt
-    end
+    local phrase = api.phrase
 
     function settings.language()
         return languages[language]
@@ -68,7 +66,7 @@ return function(api)
     end
 
     local function displayValues()
-        local languageNames = { phrase("Mesmo do jogo", "Same as game"), "Português", "English" }
+        local languageNames = { phrase("Mesmo do jogo", "Same as game"), "Português", "English", "Español", "Français", "Türkçe" }
         setText(field(page.rows[1], "NavText"), phrase("Idioma do mod", "Mod language"))
         setText(field(page.rows[1], "ValueText"), languageNames[language])
         setText(field(page.rows[2], "NavText"), phrase("Legendas", "Subtitles"))
@@ -257,7 +255,7 @@ return function(api)
         api.send("review", phrase("Buscando atualizações. Se houver uma nova versão, o jogo será reiniciado.",
             "Checking for updates. If a new version is available, the game will restart."))
         local launched = os.execute('start "" /b powershell.exe -NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "'
-            .. updater .. '" -InGame' .. (api.english() and " -English" or ""))
+            .. updater .. '" -InGame -Language ' .. api.language())
         if not launched then
             api.send("review", phrase("Não foi possível iniciar o atualizador.", "Could not start the updater."))
         end

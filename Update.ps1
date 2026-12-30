@@ -2,7 +2,8 @@ param(
     [string]$GameRoot,
     [switch]$InGame,
     [switch]$English,
-    [switch]$ForInstaller
+    [switch]$ForInstaller,
+    [ValidateSet('pt', 'en', 'es', 'fr', 'tr')][string]$Language
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,9 +17,34 @@ $restart = $false
 $exitCode = 0
 $lock = [Threading.Mutex]::new($false, 'Local\PukeyAccess-Updater')
 $ownsLock = $false
+if (-not $Language) { $Language = if ($English) { 'en' } else { 'pt' } }
+$English = $Language -ne 'pt'
+
+$localized = @{
+    'An update check is already in progress.' = @('Ya hay una búsqueda de actualizaciones en curso.', 'Une recherche de mises à jour est déjà en cours.', 'Bir güncelleme denetimi zaten devam ediyor.')
+    'Could not find the game window.' = @('No se encontró la ventana del juego.', 'Impossible de trouver la fenêtre du jeu.', 'Oyun penceresi bulunamadı.')
+    'The GitHub release has an invalid version.' = @('La versión publicada en GitHub no es válida.', 'La version publiée sur GitHub est invalide.', 'GitHub sürümü geçersiz.')
+    'The release does not contain a package with a verifiable SHA-256 digest.' = @('La versión no contiene un paquete con SHA-256 verificable.', 'La version ne contient aucun paquet avec une empreinte SHA-256 vérifiable.', 'Sürüm doğrulanabilir SHA-256 özetine sahip bir paket içermiyor.')
+    'The download URL or package size is invalid.' = @('La dirección de descarga o el tamaño del paquete no es válido.', "L’adresse de téléchargement ou la taille du paquet est invalide.", 'İndirme adresi veya paket boyutu geçersiz.')
+    'The download exceeded the published size.' = @('La descarga superó el tamaño publicado.', 'Le téléchargement a dépassé la taille publiée.', 'İndirme yayımlanan boyutu aştı.')
+    'The downloaded package does not match the published file.' = @('El paquete descargado no coincide con el archivo publicado.', 'Le paquet téléchargé ne correspond pas au fichier publié.', 'İndirilen paket yayımlanan dosyayla eşleşmiyor.')
+    'The extracted package exceeds the size limit.' = @('El paquete extraído supera el límite de tamaño.', 'Le paquet extrait dépasse la taille maximale.', 'Çıkarılan paket boyut sınırını aşıyor.')
+    'The package version does not match the release.' = @('La versión del paquete no coincide con la publicada.', 'La version du paquet ne correspond pas à la version publiée.', 'Paket sürümü yayımlanan sürümle eşleşmiyor.')
+    'The game did not exit normally. Close it and run the installer.' = @('El juego no se cerró normalmente. Ciérralo y ejecuta el instalador.', "Le jeu ne s’est pas fermé normalement. Fermez-le et lancez l’installateur.", 'Oyun normal şekilde kapanmadı. Oyunu kapatıp yükleyiciyi çalıştırın.')
+    'The NVDA bridge is still running.' = @('El puente de NVDA sigue ejecutándose.', "Le pont NVDA est toujours en cours d’exécution.", 'NVDA köprüsü hâlâ çalışıyor.')
+    'Pukey Access could not update.' = @('No se pudo actualizar Pukey Access.', 'Impossible de mettre à jour Pukey Access.', 'Pukey Access güncellenemedi.')
+    'Pukey Access {0} is up to date.' = @('Pukey Access {0} está actualizado.', 'Pukey Access {0} est à jour.', 'Pukey Access {0} güncel.')
+    'Pukey Access {0} is installed. Open the game in Steam with NVDA running.' = @('Pukey Access {0} está instalado. Abre el juego en Steam con NVDA activo.', 'Pukey Access {0} est installé. Lancez le jeu dans Steam avec NVDA actif.', 'Pukey Access {0} kuruldu. NVDA çalışırken oyunu Steam üzerinden açın.')
+    'Missing file in the package: {0}' = @('Falta un archivo en el paquete: {0}', 'Fichier manquant dans le paquet : {0}', 'Pakette eksik dosya: {0}')
+}
+$languageIndex = @{ es = 0; fr = 1; tr = 2 }
 
 function Text([string]$Portuguese, [string]$EnglishText) {
-    if ($English) { $EnglishText } else { $Portuguese }
+    if ($Language -eq 'pt') { return $Portuguese }
+    if ($languageIndex.ContainsKey($Language) -and $localized.ContainsKey($EnglishText)) {
+        return $localized[$EnglishText][$languageIndex[$Language]]
+    }
+    return $EnglishText
 }
 
 function Report([string]$Message, [bool]$Failed = $false) {
@@ -31,6 +57,43 @@ function Report([string]$Message, [bool]$Failed = $false) {
     } else {
         Write-Host $Message
     }
+}
+
+function Report-Progress([int]$Percent, [string]$Message) {
+    if ($ForInstaller) {
+        [Console]::WriteLine("PUKEY_PROGRESS`t$Percent`t$Message")
+    }
+}
+
+function Receive-Package([string]$Url, [string]$Path, [long]$Size) {
+    $message = Text 'Baixando o pacote do mod...' 'Downloading the mod package...'
+    Report-Progress 10 $message
+    $request = [Net.HttpWebRequest]::Create($Url)
+    $request.Timeout = 90000
+    $request.ReadWriteTimeout = 90000
+    $response = $request.GetResponse()
+    try {
+        $source = $response.GetResponseStream()
+        $target = [IO.File]::Create($Path)
+        try {
+            $buffer = New-Object byte[] 65536
+            $received = 0L
+            $previous = 10
+            while (($count = $source.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                $received += $count
+                if ($received -gt $Size) { throw (Text 'O download excedeu o tamanho publicado.' 'The download exceeded the published size.') }
+                $target.Write($buffer, 0, $count)
+                $percent = 10 + [int][Math]::Floor(65 * $received / $Size)
+                if ($percent -gt $previous) {
+                    Report-Progress $percent $message
+                    $previous = $percent
+                }
+            }
+        } finally {
+            $target.Dispose()
+            $source.Dispose()
+        }
+    } finally { $response.Dispose() }
 }
 
 function Restart-Game {
@@ -52,6 +115,7 @@ function Get-ArchiveDigest([string]$Path) {
 }
 
 try {
+    Report-Progress 1 (Text 'Localizando o jogo...' 'Locating the game...')
     try { $ownsLock = $lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $ownsLock = $true }
     if (-not $ownsLock) { throw (Text 'Já há uma busca de atualizações em andamento.' 'An update check is already in progress.') }
     if ($InGame) {
@@ -69,6 +133,7 @@ try {
     if (-not $ForInstaller) { Write-Host (Text 'Buscando a versão mais recente de Pukey Access no GitHub...' 'Checking GitHub for the latest Pukey Access release...') }
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $headers = @{ Accept = 'application/vnd.github+json' }
+    Report-Progress 5 (Text 'Consultando a versão mais recente...' 'Checking the latest release...')
     $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repository/releases/latest" -Headers $headers -TimeoutSec 25
     if ($release.tag_name -notmatch '^v([0-9]+\.[0-9]+\.[0-9]+)$') { throw (Text 'Versão inválida na release do GitHub.' 'The GitHub release has an invalid version.') }
     $version = [version]$Matches[1]
@@ -79,7 +144,8 @@ try {
         if ($recorded -match '^[0-9]+\.[0-9]+\.[0-9]+$') { $current = [version]$recorded }
     }
     if ($current -ge $version) {
-        $message = if ($English) { "Pukey Access $current is up to date." } else { "Pukey Access $current está atualizado." }
+        Report-Progress 100 (Text 'O mod está atualizado.' 'The mod is up to date.')
+        $message = (Text 'Pukey Access {0} está atualizado.' 'Pukey Access {0} is up to date.') -f $current
         Report $message
         return
     }
@@ -97,7 +163,8 @@ try {
     $work = Join-Path $tempRoot ('PukeyAccess-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
     $archive = Join-Path $work $assetName
-    Invoke-WebRequest -Uri $download -UseBasicParsing -OutFile $archive -TimeoutSec 90
+    Receive-Package $download $archive $asset[0].size
+    Report-Progress 77 (Text 'Verificando o pacote...' 'Verifying the package...')
     if ((Get-Item -LiteralPath $archive).Length -ne $asset[0].size -or (Get-ArchiveDigest $archive) -ine $digest) {
         throw (Text 'O pacote baixado não corresponde ao arquivo publicado.' 'The downloaded package does not match the published file.')
     }
@@ -116,14 +183,17 @@ try {
     $zip = [IO.Compression.ZipFile]::OpenRead($archive)
     try {
         $expandedSize = 0
+        $extracted = 0
         foreach ($name in $required) {
             $file = $zip.GetEntry($name)
-            if (-not $file) { throw (Text "Arquivo ausente no pacote: $name" "Missing file in the package: $name") }
+            if (-not $file) { throw ((Text 'Arquivo ausente no pacote: {0}' 'Missing file in the package: {0}') -f $name) }
             $expandedSize += $file.Length
             if ($expandedSize -gt 96MB) { throw (Text 'Pacote descompactado excede o tamanho permitido.' 'The extracted package exceeds the size limit.') }
             $destination = Join-Path $package $name
             [void][IO.Directory]::CreateDirectory((Split-Path -Parent $destination))
             [IO.Compression.ZipFileExtensions]::ExtractToFile($file, $destination)
+            $extracted++
+            Report-Progress (80 + [int][Math]::Floor(10 * $extracted / $required.Count)) (Text 'Extraindo arquivos...' 'Extracting files...')
         }
     } finally {
         $zip.Dispose()
@@ -147,16 +217,18 @@ try {
         }
     }
 
+    Report-Progress 92 (Text 'Instalando arquivos do mod...' 'Installing mod files...')
     & $installer -GameRoot $GameRoot -PackageRoot $package -English:$English | Out-Null
+    Report-Progress 100 (Text 'Instalação concluída.' 'Installation complete.')
     if ($restart) {
         Restart-Game
         $restart = $false
     } else {
-        Report (Text "Pukey Access $version instalado. Abra o jogo pela Steam com o NVDA ativo." "Pukey Access $version is installed. Open the game in Steam with NVDA running.")
+        Report ((Text 'Pukey Access {0} instalado. Abra o jogo pela Steam com o NVDA ativo.' 'Pukey Access {0} is installed. Open the game in Steam with NVDA running.') -f $version)
     }
 } catch {
     $exitCode = 1
-    $message = if ($English) { 'Pukey Access could not update.' } else { 'Não foi possível atualizar o Pukey Access.' }
+    $message = Text 'Não foi possível atualizar o Pukey Access.' 'Pukey Access could not update.'
     Report "$message`n$($_.Exception.Message)" $true
     if ($restart) { Restart-Game }
 } finally {

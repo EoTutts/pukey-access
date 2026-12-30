@@ -38,16 +38,26 @@ if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notm
     throw 'Assinatura inesperada do NVDA Controller Client.'
 }
 
-$loaderArchive = Get-VerifiedArchive 'ue4ss.zip' `
-    'https://github.com/UE4SS-RE/RE-UE4SS/releases/download/experimental-latest/UE4SS_v4.0.0-49-gb35c8f21.zip' `
-    '23e5a2e22a5129a28d13139d9434041e540ffc625f629fda048fd022e96ccf18'
+$loaderPrefix = ''
+try {
+    $loaderArchive = Get-VerifiedArchive 'ue4ss.zip' `
+        'https://github.com/UE4SS-RE/RE-UE4SS/releases/download/experimental-latest/UE4SS_v4.0.0-49-gb35c8f21.zip' `
+        '23e5a2e22a5129a28d13139d9434041e540ffc625f629fda048fd022e96ccf18'
+} catch {
+    if (-not $_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 404) { throw }
+    # The experimental release rotates its assets. Reuse the loader shipped in our verified stable release.
+    $loaderArchive = Get-VerifiedArchive 'verified-v1.2.1.zip' `
+        'https://github.com/EoTutts/pukey-access/releases/download/v1.2.1/PukeyAccess-Windows-x64.zip' `
+        'D8D7F55061427F8DBE51DE4F9D93257679AAC84CCEF5163B22F215B9E20C6B81'
+    $loaderPrefix = 'dist/loader/'
+}
 $loader = [IO.Compression.ZipFile]::OpenRead($loaderArchive)
 try {
     $ue4ss = Join-Path $dist 'loader/ue4ss'
     New-Item -ItemType Directory -Path (Join-Path $ue4ss 'Mods') -Force | Out-Null
-    Export-ArchiveEntry $loader 'dwmapi.dll' (Join-Path $dist 'loader/dwmapi.dll')
+    Export-ArchiveEntry $loader "${loaderPrefix}dwmapi.dll" (Join-Path $dist 'loader/dwmapi.dll')
     foreach ($name in 'UE4SS.dll', 'UE4SS-settings.ini', 'LICENSE') {
-        Export-ArchiveEntry $loader "ue4ss/$name" (Join-Path $ue4ss $name)
+        Export-ArchiveEntry $loader "${loaderPrefix}ue4ss/$name" (Join-Path $ue4ss $name)
     }
     $settings = Join-Path $ue4ss 'UE4SS-settings.ini'
     ((Get-Content -LiteralPath $settings -Raw) -replace '(?m)^(HookProcessInternal|HookProcessLocalScriptFunction) = 1', '$1 = 0') |

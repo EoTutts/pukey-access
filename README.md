@@ -8,7 +8,7 @@ Pukey Access is an accessibility mod for **PUKEY GODDESS SHOT TRICK**, also know
 
 1. Close the game and download [PukeyAccess-Installer.exe](https://github.com/EoTutts/pukey-access/releases/latest/download/PukeyAccess-Installer.exe).
 2. Open the installer. Use the arrow keys to choose **English** or **Português (Brasil)** and press **Enter** or select **Next**. Windows display language determines the initial selection. If Windows uses a language other than Portuguese, the installer starts in English.
-3. Choose **Download and install** or press **Enter** to start. Choose **Back** to change the language. The installer finds your Steam installation, downloads the latest stable mod release, and verifies the download.
+3. Choose **Download and install** or press **Enter** to start. Choose **Back** to change the language. The installer finds your Steam installation, downloads the latest stable mod release, and verifies the download. NVDA can announce the percentage of the installation progress bar according to its progress-bar settings.
 4. When the installer confirms completion, close it. Start NVDA and launch the game from Steam. Press **F1** for help on the current screen.
 
 You need 64-bit Windows, an internet connection, permission to write to the game folder, and a Steam installation of the game. The mod was tested with game version **1.0.2**, Steam build **27430232**, and **NVDA 2026.3**. UE4SS and the NVDA bridge come with the mod.
@@ -21,7 +21,7 @@ Inside the game, open **Settings**, press **Tab** until you reach **Pukey Access
 
 ## Menus and settings
 
-Use the arrow keys to move through items in order, including across columns. Press **Enter** to confirm and **Esc** to go back. In Settings, **Tab** cycles through the tabs. On a slider, **Left** and **Right** change the value and keep the slider focused. **Up** and **Down** move between options.
+Use the arrow keys to move through items in order, including across columns. Press **Enter** to confirm and **Esc** to go back. In Settings, **Tab** moves to the next tab and **Shift+Tab** moves to the previous tab. On a slider, **Left** and **Right** change the value and keep the slider focused. **Up** and **Down** move between options.
 
 The opening movie focuses **Skip** when it becomes available. During story events, press **Esc** to focus **Skip** and **Enter** to activate it. The arrow keys bypass **Skip** during those events.
 
@@ -29,7 +29,7 @@ In the **Pukey Access** tab, use **Up** and **Down** to choose an option, then *
 
 | Option | Behavior |
 | --- | --- |
-| Mod language | Follow the game language or use Brazilian Portuguese or English for the mod's announcements. |
+| Mod language | Follow the game language or use Brazilian Portuguese, English, Spanish, French or Turkish for the mod's announcements. |
 | Subtitles | **Yes** shows dialogue subtitles and reads character dialogue with NVDA. **No** hides subtitles and disables NVDA reading of character dialogue. NVDA still reads menus, hints, and warnings. |
 | Verbosity | **Short** is the default and reads essentials. **Detailed** adds menu positions and radar distances. Both modes read full card information. |
 | Check for updates | Press **Enter** to look for a new stable release. |

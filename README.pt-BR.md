@@ -14,7 +14,7 @@ Mod de acessibilidade para **PUKEY GODDESS SHOT TRICK**, também chamado **Drunk
 
 1. Feche o jogo e baixe [PukeyAccess-Installer.exe](https://github.com/EoTutts/pukey-access/releases/latest/download/PukeyAccess-Installer.exe).
 2. Abra o executável. Use as setas para escolher **Português (Brasil)** ou **English** e pressione **Enter** ou selecione **Avançar**. O instalador começa em português do Brasil quando o idioma de exibição do Windows é português. Para os demais idiomas, começa em inglês.
-3. Selecione **Baixar e instalar** ou pressione **Enter** para iniciar. Selecione **Voltar** para trocar o idioma. O instalador localiza o jogo na Steam, baixa a versão estável mais recente e verifica o arquivo antes da instalação.
+3. Selecione **Baixar e instalar** ou pressione **Enter** para iniciar. Selecione **Voltar** para trocar o idioma. O instalador localiza o jogo na Steam, baixa a versão estável mais recente e verifica o arquivo antes da instalação. O NVDA pode anunciar a porcentagem da barra de progresso da instalação, conforme suas configurações de barras de progresso.
 4. Aguarde a confirmação de instalação e feche o instalador.
 5. Com o NVDA ativo, abra o jogo pelo botão **Jogar** da Steam. A ponte do NVDA inicia junto com o jogo. No menu inicial, pressione **F1** para ouvir a ajuda.
 
@@ -28,7 +28,7 @@ Se o mod já estiver atualizado, uma janela informa a versão instalada e o jogo
 
 ## Menus e configurações
 
-As setas percorrem os itens em sequência, inclusive quando a tela tem mais de uma coluna. Use **Enter** para confirmar e **Esc** para voltar. Em **Configurações**, **Tab** alterna entre **Geral**, **Som**, **Idioma** e **Pukey Access**. Em um controle deslizante, **Esquerda** e **Direita** mudam o valor mantendo o foco no controle. **Cima** e **Baixo** passam para outra opção.
+As setas percorrem os itens em sequência, inclusive quando a tela tem mais de uma coluna. Use **Enter** para confirmar e **Esc** para voltar. Em **Configurações**, **Tab** avança entre **Geral**, **Som**, **Idioma** e **Pukey Access**, e **Shift+Tab** retorna à aba anterior. Em um controle deslizante, **Esquerda** e **Direita** mudam o valor mantendo o foco no controle. **Cima** e **Baixo** passam para outra opção.
 
 Na vinheta de abertura, **Pular** recebe foco assim que fica disponível. Durante os eventos da história, use **Esc** para selecionar **Pular** e **Enter** para acionar. As setas ignoram essa opção nesses eventos.
 
@@ -36,7 +36,7 @@ Na aba **Pukey Access**, use **Cima** e **Baixo** para escolher uma opção e **
 
 | Opção | Comportamento |
 | --- | --- |
-| Idioma | Pode seguir o idioma do jogo, usar português ou inglês. |
+| Idioma | Pode seguir o idioma do jogo ou usar português do Brasil, inglês, espanhol, francês ou turco nos anúncios do mod. |
 | Legendas | Em **Sim**, mostra as legendas de diálogo e lê as falas no NVDA. Em **Não**, oculta as legendas e silencia a leitura das falas pelo NVDA. Menus, dicas e avisos continuam sendo lidos. |
 | Verbosidade | **Curto** é o padrão. Lê o essencial, como o nome e o valor de um item de menu ou a direção de um alvo. **Detalhado** acrescenta contexto, como a posição do item e a distância do alvo. Ambos os modos leem as informações completas das cartas. |
 | Buscar atualizações | Consulta a última versão estável no GitHub. Pressione **Enter** para buscar. |

@@ -50,9 +50,7 @@ return function(api)
     }
     local drinkTurn, drinkPreview, previewCheckedAt
 
-    local function phrase(pt, en)
-        return api.english() and en or pt
-    end
+    local phrase = api.phrase
 
     local function find(name)
         local object = objects[name]
@@ -667,7 +665,7 @@ return function(api)
         local distance = math.floor(option.distance / 10 + 0.5) / 10
         local unit = distance == 1 and phrase("metro", "meter") or phrase("metros", "meters")
         local number = ("%.1f"):format(distance):gsub("%.0$", "")
-        if not api.english() then number = number:gsub("%.", ",") end
+        if api.language() ~= "en" then number = number:gsub("%.", ",") end
         return option.name .. ". " .. label .. ", " .. number .. " " .. unit .. ".", direction
     end
 

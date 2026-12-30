@@ -15,7 +15,7 @@ internal sealed class Installer : Form
     private readonly Button primary;
     private readonly Button back;
     private readonly Label status;
-    private readonly ProgressBar progress;
+    private readonly AccessibleProgressBar progress;
     private bool english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "pt";
     private bool choosingLanguage = true;
     private bool installing;
@@ -61,11 +61,13 @@ internal sealed class Installer : Form
         };
         language.Items.AddRange(new object[] { "Português (Brasil)", "English" });
         language.SelectedIndex = english ? 1 : 0;
-        progress = new ProgressBar
+        progress = new AccessibleProgressBar
         {
             Dock = DockStyle.Fill,
             Height = 16,
-            Style = ProgressBarStyle.Marquee,
+            Style = ProgressBarStyle.Continuous,
+            Minimum = 0,
+            Maximum = 100,
             Visible = false
         };
         var buttons = new FlowLayoutPanel
@@ -167,6 +169,7 @@ internal sealed class Installer : Form
         primary.Enabled = false;
         back.Enabled = false;
         progress.Visible = true;
+        progress.SetProgress(0);
         status.Text = L("Checking GitHub and installing the latest version…",
             "Consultando o GitHub e instalando a versão mais recente…");
 
@@ -174,7 +177,13 @@ internal sealed class Installer : Form
         bool succeeded = false;
         try
         {
-            var result = await Task.Run(() => RunInstallation(english, null));
+            var updates = new Progress<Tuple<int, string>>(update =>
+            {
+                if (!installing) return;
+                status.Text = update.Item2;
+                progress.SetProgress(update.Item1);
+            });
+            var result = await Task.Run(() => RunInstallation(english, null, updates));
             succeeded = result.Item1 == 0;
             message = result.Item2.Trim();
             if (message.Length == 0)
@@ -193,7 +202,8 @@ internal sealed class Installer : Form
 
         installing = false;
         finished = succeeded;
-        progress.Visible = false;
+        if (succeeded) progress.SetProgress(100);
+        progress.Visible = succeeded;
         status.Text = message;
         primary.Text = succeeded ? L("&Close", "&Fechar") : L("&Try again", "&Tentar novamente");
         primary.Enabled = true;
@@ -204,7 +214,18 @@ internal sealed class Installer : Form
         primary.Focus();
     }
 
-    internal static Tuple<int, string> RunInstallation(bool english, string gameRoot)
+    private sealed class AccessibleProgressBar : ProgressBar
+    {
+        public void SetProgress(int value)
+        {
+            if (Value == value) return;
+            Value = value;
+            AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+        }
+    }
+
+    internal static Tuple<int, string> RunInstallation(bool english, string gameRoot,
+        IProgress<Tuple<int, string>> updates = null)
     {
         string work = Path.Combine(Path.GetTempPath(), "PukeyAccessInstaller-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
@@ -235,10 +256,22 @@ internal sealed class Installer : Form
             start.EnvironmentVariables["PUKEY_ACCESS_LANGUAGE"] = english ? "en" : "pt";
             using (Process process = Process.Start(start))
             {
-                Task<string> output = process.StandardOutput.ReadToEndAsync();
                 Task<string> errors = process.StandardError.ReadToEndAsync();
+                var output = new StringBuilder();
+                string line;
+                while ((line = process.StandardOutput.ReadLine()) != null)
+                {
+                    string[] parts = line.Split(new[] { '\t' }, 3);
+                    int percent;
+                    if (parts.Length == 3 && parts[0] == "PUKEY_PROGRESS" &&
+                        int.TryParse(parts[1], out percent) && percent >= 0 && percent <= 100)
+                    {
+                        if (updates != null) updates.Report(Tuple.Create(percent, parts[2]));
+                    }
+                    else output.AppendLine(line);
+                }
                 process.WaitForExit();
-                string message = output.Result.Trim();
+                string message = output.ToString().Trim();
                 if (message.Length == 0 && process.ExitCode != 0) message = errors.Result.Trim();
                 return Tuple.Create(process.ExitCode, message);
             }
