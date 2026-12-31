@@ -464,6 +464,9 @@ return function(api)
     local function closeModal(target)
         if modal ~= target then return end
         modal = nil
+        if page and (target.kind == "language" or target.kind == "controls") then
+            page.restoreRow = target.kind == "language" and 1 or 6
+        end
         if call(target.menu, "IsInViewport") then call(target.menu, "ReturnToParent", false, 0) end
     end
 
@@ -590,6 +593,10 @@ return function(api)
         return modal and modal.kind == "controls"
     end
 
+    function settings.ownsList()
+        return modal and (modal.kind == "controls" or modal.kind == "language")
+    end
+
     local function openList(kind)
         if modal or not page then return end
         local library = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
@@ -598,17 +605,8 @@ return function(api)
         local panel, itemClass = field(list, "ItemPanel"), field(list, "ItemClass")
         if not (valid(list) and valid(panel) and valid(itemClass)) then return end
         local root = field(list, "ListRoot")
-        local parent = call(panel, "GetParent")
-        local tree = field(list, "WidgetTree")
-        local scrollClass = StaticFindObject("/Script/UMG.ScrollBox")
-        local scroll = valid(scrollClass) and valid(tree) and api.safe(StaticConstructObject, scrollClass, tree)
-        if not (valid(parent) and valid(scroll) and valid(root)) then return end
-        local panelSlot = field(panel, "Slot")
-        call(panel, "RemoveFromParent")
-        local scrollSlot = call(parent, "AddChild", scroll)
-        if not valid(scrollSlot) then return end
-        copySlot(scrollSlot, panelSlot)
-        if not valid(call(scroll, "AddChild", panel)) then return end
+        local scroll = field(list, "ItemScrollBox") or call(panel, "GetParent")
+        if not (valid(scroll) and valid(root)) then return end
         call(scroll, "SetScrollWhenFocusChanges", 1)
         call(scroll, "SetScrollbarVisibility", 0)
         call(scroll, "SetOrientation", 1)
@@ -632,7 +630,6 @@ return function(api)
             end)
         end
         modal = target
-        refreshList(target)
         local opened = call(page.menu, "GoToBuiltWidget", list, false, false, 100)
         if not valid(opened) and not call(list, "IsInViewport") then modal = nil; return end
         target.initialFocus = kind == "language" and language or 1
@@ -640,6 +637,9 @@ return function(api)
 
     local function updateList(target)
         if target.initialFocus then
+            -- The native widget's Construct event resets button text. Populate labels
+            -- only after the list and its children have entered the viewport.
+            refreshList(target)
             local row = target.rows[target.initialFocus]
             call(row, "SetFocus")
             call(target.scroll, "ScrollWidgetIntoView", row, false, 0, 8)
@@ -915,7 +915,7 @@ return function(api)
     end
 
     function settings.update(menu)
-        if modal and not call(modal.menu, "IsInViewport") then modal = nil end
+        if modal and not call(modal.menu, "IsInViewport") then closeModal(modal) end
         if modal and (modal.kind == "language" or modal.kind == "controls") then updateList(modal) end
         if modal and modal.kind == "update" and modal.rows[3] then
             setText(field(modal.rows[3], "NavText"), notesButtonLabel(modal))
@@ -923,6 +923,12 @@ return function(api)
         updateCheck(menu)
         settings.ensure(menu)
         if belongs(menu) then
+            if page.restoreRow then
+                local row = page.restoreRow
+                page.restoreRow = nil
+                switchToMod()
+                call(page.rows[row], "SetFocus")
+            end
             synchronize()
             if selected() then displayValues() end
         end

@@ -2857,7 +2857,7 @@ end
 
 local function updateReturnInput(menu)
     -- The game's Tab binding is a return action. Reserve Tab while a settings page is active.
-    if (not activeSettings(menu) and not modSettings.isCapturing()) or call(navigation, "GetCurrentInputType") == 3 then
+    if (not activeSettings(menu) and not modSettings.ownsList()) or call(navigation, "GetCurrentInputType") == 3 then
         restoreReturnInput()
     elseif call(navigation, "AllowsReturnInput") == true then
         call(navigation, "SetAllowReturnInput", false)
