@@ -23,9 +23,9 @@ Use **Tab** e **Shift+Tab** para alternar entre as abas das configurações. A a
 - **Idioma do mod** — todos os 15 idiomas disponíveis no jogo, incluindo as duas variantes de chinês e espanhol. Pressione **Enter** para abrir a lista com rolagem e use cima e baixo para selecionar um idioma ou acompanhar o idioma do jogo.
 - **Legendas** — ativa ou desativa as legendas e a leitura das falas pelo NVDA.
 - **Verbosidade** — Curto ou Detalhado. Ambos leem as informações completas das cartas.
+- **Remapear controles** — abra a lista de atalhos do mod, confirme uma ação e pressione a nova tecla ou combinação. As alterações valem imediatamente e são salvas. Pressione Escape para cancelar a captura ou escolha **Redefinir padrão** para restaurar todos os atalhos.
 - **Buscar por atualizações ao abrir o jogo** — ativado por padrão.
 - **Buscar atualizações** — consulta manual de novas versões.
-- **Remapear controles** — abra a lista de atalhos do mod, confirme uma ação e pressione a nova tecla ou combinação. As alterações valem imediatamente e são salvas. Pressione Escape para cancelar a captura ou escolha **Redefinir padrão** para restaurar todos os atalhos.
 
 Quando houver uma atualização, escolha **O que há de novo?** para ouvir as novidades, **Sim** para instalá-la e reiniciar o jogo ou **Não** para continuar jogando. Salve seu progresso antes de confirmar.
 
@@ -55,12 +55,8 @@ Quando houver uma atualização, escolha **O que há de novo?** para ouvir as no
 | **Direita** | Girar a câmera para a direita na exploração. |
 | **J** | Girar a câmera para a esquerda. |
 | **L** | Girar a câmera para a direita. |
-| **Ctrl+Shift+F6** | Repetir o foco ou iniciar a revisão de texto. |
-| **Ctrl+Shift+F7** | Ler o texto anterior. |
-| **Ctrl+Shift+F8** | Ler o próximo texto. |
-| **Ctrl+Shift+F9** | Atualizar a revisão de texto. |
-| **Ctrl+Shift+F10** | Repetir a última dica ou fala. |
-| **Ctrl+Shift+F12** | Interromper a leitura. |
+| **,** (vírgula) | Ler a fala anterior no histórico. |
+| **.** (ponto) | Ler a próxima fala no histórico. |
 
 Nos duelos, use as setas e Enter para selecionar cartas, copos e alvos. O NVDA anuncia os efeitos das cartas, a embriaguez necessária e a disponibilidade.
 

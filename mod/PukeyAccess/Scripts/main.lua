@@ -1,7 +1,6 @@
 local PIPE = [[\\.\pipe\PukeyGoddessAccess-v1]]
 local MAX_PACKET = 4096
 local SCRIPT_DIRECTORY = debug.getinfo(1, "S").source:match("^@(.+)[\\/]main%.lua$")
-local SHIFT_CTRL = { ModifierKey.CONTROL, ModifierKey.SHIFT }
 local LEFT, RIGHT, UP, DOWN, STOP = 0, 1, 2, 3, 3
 local TITLE_ORDER = {
     Button_NewGame = 1, Button_Continue = 2, Button_Setting = 3, Button_Exit = 4,
@@ -26,11 +25,10 @@ local DUEL_HELP_PANELS = {
 }
 local DIRECTION_GLYPHS = { ["▼"] = true, ["▲"] = true, ["◀"] = true, ["▶"] = true }
 local UI = {}
-local review = {}
-local reviewIndex = 0
-local focusText, focusKey, lastDialogue, dialogueKey, menuKey, menuPromptKey
-local approachMessage
-local helpMessages, helpLines, lastHelp = {}, {}, nil
+local dialogueHistory, historyIndex, historyPending = {}, nil, nil
+local focusText, focusKey, dialogueKey, spokenDialogueKey, menuKey, menuPromptKey
+local approachMessage, spokenApproachMessage
+local helpMessages, lastHelp = {}, nil
 local navigation, dialogue
 local scanCount = 0
 local wasConnected = false
@@ -142,7 +140,6 @@ local translations = {
     ["You can use it now."] = { "Puedes usarla ahora.", "Vous pouvez l'utiliser maintenant.", "Şimdi kullanabilirsiniz." },
     ["Focused card"] = { "Carta enfocada", "Carte sélectionnée", "Odaktaki kart" },
     ["Required intoxication %d"] = { "Embriaguez necesaria %d", "Ivresse requise %d", "Gerekli sarhoşluk %d" },
-    ["Focused card. Use screen text review to read its description."] = { "Carta enfocada. Usa la revisión de texto para leer la descripción.", "Carte sélectionnée. Utilisez la revue de texte pour lire la description.", "Odaktaki kart. Açıklamayı okumak için metin incelemeyi kullanın." },
     ["No drink selection has been shown this turn."] = { "Aún no se han mostrado las bebidas de este turno.", "Aucune sélection de boissons n'a encore été affichée pour ce tour.", "Bu turda henüz içecek seçimi gösterilmedi." },
     ["View status or View hand is unavailable on this screen."] = { "Ver estado o Ver mano no está disponible en esta pantalla.", "Voir le statut ou Voir la main est indisponible sur cet écran.", "Bu ekranda Durumu gör veya Eli gör kullanılamıyor." },
     ["Select the bathroom door on the radar and press E to open the passage."] = { "Selecciona la puerta del baño en el radar y pulsa E para abrir el paso.", "Sélectionnez la porte de la salle de bains sur le radar et appuyez sur E pour ouvrir le passage.", "Geçidi açmak için radarda banyo kapısını seçin ve E'ye basın." },
@@ -351,7 +348,6 @@ local extendedTranslations = {
         ["You can use it now."] = "Jetzt verwendbar.",
         ["Focused card"] = "Fokussierte Karte",
         ["Required intoxication %d"] = "Benötigter Rauschgrad %d",
-        ["Focused card. Use screen text review to read its description."] = "Fokussierte Karte. Nutze die Textüberprüfung, um die Beschreibung zu lesen.",
         ["No drink selection has been shown this turn."] = "In diesem Zug wurde noch keine Getränkeauswahl angezeigt.",
         ["View status or View hand is unavailable on this screen."] = "Status oder Hand ansehen ist auf diesem Bildschirm nicht verfügbar.",
         ["Select the bathroom door on the radar and press E to open the passage."] = "Wähle die Badezimmertür auf dem Radar und drücke E, um den Durchgang zu öffnen.",
@@ -458,7 +454,6 @@ local extendedTranslations = {
         ["Press E or Enter to interact."] = "Drücke E oder Enter zum Interagieren.",
         [". In reach."] = ". In Reichweite.",
         ["Press Enter to continue."] = "Drücke Enter zum Fortfahren.",
-        ["Pukey Access. F1 for help. F2 repeats the current action. T reads the turn and the scoreboard. M opens status or hand when available. B reads the drinks shown this turn. C reads your coins. While exploring, U and I cycle through interactive objects in the area. P starts or cancels auto-navigation to the target. F5 faces the target. Hold Left or Right to turn the camera. Up and Down walk. E prioritizes the radar target when it is in reach. In menus, use the arrows to choose and Enter to confirm. In Settings, Tab moves to the next tab, Shift Tab to the previous tab, Up and Down move between options, and Escape goes back. On a slider, Left and Right or Page Up and Page Down adjust the value. Control Shift F6 repeats focus. F7 and F8 review text. F9 starts text review. F10 repeats the last dialogue. F12 stops speech."] = "Pukey Access. F1 für Hilfe. F2 wiederholt die aktuelle Aktion. T liest Zug und Punktestand. M öffnet Status oder Hand, falls verfügbar. B liest Getränke, C Münzen. U und I wechseln zwischen Objekten. P startet oder beendet die Auto-Navigation. F5 richtet die Kamera aus. Halte Links oder Rechts zum Drehen. Hoch und Runter bewegen dich. E interagiert mit dem Radarziel in Reichweite. In Menüs navigierst du mit den Pfeiltasten und bestätigst mit Enter. In Einstellungen wechseln Tab und Umschalt Tab die Registerkarten. Hoch und Runter wählen Optionen, Escape geht zurück. Schieberegler: Links, Rechts, Bild auf oder Bild ab. Steuerung Umschalt F6 wiederholt den Fokus. F7 und F8 lesen vorherigen und nächsten Text. F9 aktualisiert die Textüberprüfung. F10 wiederholt die letzte Aussage. F12 stoppt die Sprachausgabe.",
     },
     ["it"] = {
         ["Same as game"] = "Come nel gioco",
@@ -558,7 +553,6 @@ local extendedTranslations = {
         ["You can use it now."] = "Puoi usarla ora.",
         ["Focused card"] = "Carta selezionata",
         ["Required intoxication %d"] = "Ebbrezza richiesta %d",
-        ["Focused card. Use screen text review to read its description."] = "Carta selezionata. Usa la revisione del testo per leggere la descrizione.",
         ["No drink selection has been shown this turn."] = "Nessuna selezione di bevande mostrata in questo turno.",
         ["View status or View hand is unavailable on this screen."] = "Mostra stato o Mostra mano non è disponibile in questa schermata.",
         ["Select the bathroom door on the radar and press E to open the passage."] = "Seleziona la porta del bagno sul radar e premi E per aprire il passaggio.",
@@ -665,7 +659,6 @@ local extendedTranslations = {
         ["Press E or Enter to interact."] = "Premi E o Invio per interagire.",
         [". In reach."] = ". A portata.",
         ["Press Enter to continue."] = "Premi Invio per continuare.",
-        ["Pukey Access. F1 for help. F2 repeats the current action. T reads the turn and the scoreboard. M opens status or hand when available. B reads the drinks shown this turn. C reads your coins. While exploring, U and I cycle through interactive objects in the area. P starts or cancels auto-navigation to the target. F5 faces the target. Hold Left or Right to turn the camera. Up and Down walk. E prioritizes the radar target when it is in reach. In menus, use the arrows to choose and Enter to confirm. In Settings, Tab moves to the next tab, Shift Tab to the previous tab, Up and Down move between options, and Escape goes back. On a slider, Left and Right or Page Up and Page Down adjust the value. Control Shift F6 repeats focus. F7 and F8 review text. F9 starts text review. F10 repeats the last dialogue. F12 stops speech."] = "Pukey Access. F1 per l’aiuto, F2 ripete l’azione. T legge turno e punteggio. M apre stato o mano se disponibili. B legge le bevande, C le monete. U e I selezionano gli oggetti. P avvia o annulla la navigazione automatica. F5 orienta la visuale sul bersaglio. Tieni Premuto Sinistra o Destra per girare la visuale. Su e Giù per camminare. E interagisce con il bersaglio del radar a portata. Nei menu usa le frecce e Invio. Nelle impostazioni Tab passa alla scheda successiva, Maiusc Tab alla precedente. Su e Giù navigano, Esc torna indietro. Nei cursori usa Sinistra, Destra, Pagina Su o Pagina Giù. Ctrl Maiusc F6 ripete il focus. F7 e F8 rivedono il testo. F9 aggiorna la revisione. F10 ripete l’ultimo dialogo. F12 interrompe la lettura.",
     },
     ["pl"] = {
         ["Same as game"] = "Jak w grze",
@@ -765,7 +758,6 @@ local extendedTranslations = {
         ["You can use it now."] = "Możesz użyć teraz.",
         ["Focused card"] = "Karta w centrum uwagi",
         ["Required intoxication %d"] = "Wymagane upojenie %d",
-        ["Focused card. Use screen text review to read its description."] = "Karta w centrum uwagi. Użyj przeglądu ekranu, aby odczytać opis.",
         ["No drink selection has been shown this turn."] = "W tej turze nie pokazano jeszcze wyboru napojów.",
         ["View status or View hand is unavailable on this screen."] = "Podgląd stanu lub ręki jest niedostępny na tym ekranie.",
         ["Select the bathroom door on the radar and press E to open the passage."] = "Wybierz drzwi do łazienki na radarze i naciśnij E, aby otworzyć przejście.",
@@ -872,7 +864,6 @@ local extendedTranslations = {
         ["Press E or Enter to interact."] = "Naciśnij E lub Enter, aby wejść w interakcję.",
         [". In reach."] = ". W zasięgu.",
         ["Press Enter to continue."] = "Naciśnij Enter, aby kontynuować.",
-        ["Pukey Access. F1 for help. F2 repeats the current action. T reads the turn and the scoreboard. M opens status or hand when available. B reads the drinks shown this turn. C reads your coins. While exploring, U and I cycle through interactive objects in the area. P starts or cancels auto-navigation to the target. F5 faces the target. Hold Left or Right to turn the camera. Up and Down walk. E prioritizes the radar target when it is in reach. In menus, use the arrows to choose and Enter to confirm. In Settings, Tab moves to the next tab, Shift Tab to the previous tab, Up and Down move between options, and Escape goes back. On a slider, Left and Right or Page Up and Page Down adjust the value. Control Shift F6 repeats focus. F7 and F8 review text. F9 starts text review. F10 repeats the last dialogue. F12 stops speech."] = "Pukey Access. F1 pomoc. F2 powtarza akcję. T odczytuje turę i wynik. M otwiera stan lub rękę, jeśli dostępne. B odczytuje napoje, C monety. U i I przełączają obiekty. P uruchamia lub anuluje autonawigację. F5 kieruje kamerę ku celowi. Przytrzymaj lewo lub prawo, aby obracać kamerę. Góra i dół chodzą. E wchodzi w interakcję z celem radaru w zasięgu. W menu używaj strzałek i Enter. W ustawieniach Tab przechodzi do kolejnej karty, Shift Tab do poprzedniej. Góra i dół wybierają opcje, Escape wraca. Suwak: lewo, prawo, Page Up lub Page Down. Ctrl Shift F6 powtarza fokus. F7 i F8 przeglądają tekst, F9 odświeża przegląd. F10 powtarza ostatni dialog. F12 zatrzymuje mowę.",
     },
     ["ru"] = {
         ["Same as game"] = "Как в игре",
@@ -972,7 +963,6 @@ local extendedTranslations = {
         ["You can use it now."] = "Можно использовать сейчас.",
         ["Focused card"] = "Карта в фокусе",
         ["Required intoxication %d"] = "Требуемое опьянение %d",
-        ["Focused card. Use screen text review to read its description."] = "Карта в фокусе. Используйте обзор текста, чтобы прочитать описание.",
         ["No drink selection has been shown this turn."] = "В этом ходу выбор напитков ещё не показан.",
         ["View status or View hand is unavailable on this screen."] = "Просмотр статуса или руки недоступен на этом экране.",
         ["Select the bathroom door on the radar and press E to open the passage."] = "Выберите дверь в ванную на радаре и нажмите E, чтобы открыть проход.",
@@ -1079,7 +1069,6 @@ local extendedTranslations = {
         ["Press E or Enter to interact."] = "Нажмите E или Enter для взаимодействия.",
         [". In reach."] = ". В пределах досягаемости.",
         ["Press Enter to continue."] = "Нажмите Enter для продолжения.",
-        ["Pukey Access. F1 for help. F2 repeats the current action. T reads the turn and the scoreboard. M opens status or hand when available. B reads the drinks shown this turn. C reads your coins. While exploring, U and I cycle through interactive objects in the area. P starts or cancels auto-navigation to the target. F5 faces the target. Hold Left or Right to turn the camera. Up and Down walk. E prioritizes the radar target when it is in reach. In menus, use the arrows to choose and Enter to confirm. In Settings, Tab moves to the next tab, Shift Tab to the previous tab, Up and Down move between options, and Escape goes back. On a slider, Left and Right or Page Up and Page Down adjust the value. Control Shift F6 repeats focus. F7 and F8 review text. F9 starts text review. F10 repeats the last dialogue. F12 stops speech."] = "Pukey Access. F1 справка. F2 повтор текущего действия. T читает ход и счёт. M открывает статус или руку, если доступны. B читает напитки, C монеты. U и I переключают объекты. P запускает или отменяет автонавигацию. F5 поворачивает камеру к цели. Удерживайте стрелки влево или вправо для поворота. Вверх и вниз для ходьбы. E взаимодействует с целью радара в пределах досягаемости. В меню используйте стрелки и Enter. В настройках Tab переходит к следующей вкладке, Shift Tab к предыдущей. Вверх и вниз выбирают пункт, Escape возвращает назад. Ползунки: влево, вправо, Page Up или Page Down. Ctrl Shift F6 повторяет фокус. F7 и F8 читают соседний текст. F9 обновляет обзор текста. F10 повторяет последний диалог. F12 останавливает речь.",
     },
     ["zh-CN"] = {
         ["Same as game"] = "跟随游戏语言",
@@ -1179,7 +1168,6 @@ local extendedTranslations = {
         ["You can use it now."] = "现在可以使用。",
         ["Focused card"] = "当前选中的牌",
         ["Required intoxication %d"] = "所需醉酒程度 %d",
-        ["Focused card. Use screen text review to read its description."] = "当前选中的牌。使用文字浏览快捷键阅读说明。",
         ["No drink selection has been shown this turn."] = "本回合尚未显示酒水选择。",
         ["View status or View hand is unavailable on this screen."] = "此画面无法查看状态或手牌。",
         ["Select the bathroom door on the radar and press E to open the passage."] = "在雷达上选择浴室门，然后按 E 打开通道。",
@@ -1286,7 +1274,6 @@ local extendedTranslations = {
         ["Press E or Enter to interact."] = "按 E 或 Enter 互动。",
         [". In reach."] = "。已到范围内。",
         ["Press Enter to continue."] = "按 Enter 继续。",
-        ["Pukey Access. F1 for help. F2 repeats the current action. T reads the turn and the scoreboard. M opens status or hand when available. B reads the drinks shown this turn. C reads your coins. While exploring, U and I cycle through interactive objects in the area. P starts or cancels auto-navigation to the target. F5 faces the target. Hold Left or Right to turn the camera. Up and Down walk. E prioritizes the radar target when it is in reach. In menus, use the arrows to choose and Enter to confirm. In Settings, Tab moves to the next tab, Shift Tab to the previous tab, Up and Down move between options, and Escape goes back. On a slider, Left and Right or Page Up and Page Down adjust the value. Control Shift F6 repeats focus. F7 and F8 review text. F9 starts text review. F10 repeats the last dialogue. F12 stops speech."] = "Pukey Access。F1 帮助，F2 重复当前动作。T 朗读回合和比分。M 在可用时打开状态或手牌。B 朗读酒水，C 朗读金币。探索中 U 和 I 切换互动物体，P 启动或取消自动导航，F5 朝向目标。按住左或右方向键转动视角，上下方向键移动。E 优先与范围内的雷达目标互动。菜单中用方向键选择，Enter 确认。设置中 Tab 切换下一标签页，Shift Tab 切换上一页。上下方向键选择，Escape 返回。滑块使用左右方向键或 Page Up、Page Down 调节。Control Shift F6 重复焦点。F7 和 F8 浏览文字，F9 刷新。F10 重复最后一句对话，F12 停止朗读。",
     },
     ["ja"] = {
         ["Same as game"] = "ゲームと同じ",
@@ -1386,7 +1373,6 @@ local extendedTranslations = {
         ["You can use it now."] = "今使用できます。",
         ["Focused card"] = "フォーカス中のカード",
         ["Required intoxication %d"] = "必要な酔い %d",
-        ["Focused card. Use screen text review to read its description."] = "フォーカス中のカード。テキストレビューで説明を読んでください。",
         ["No drink selection has been shown this turn."] = "このターンの飲み物の選択肢はまだ表示されていません。",
         ["View status or View hand is unavailable on this screen."] = "この画面ではステータスや手札を表示できません。",
         ["Select the bathroom door on the radar and press E to open the passage."] = "レーダーでバスルームの扉を選び、E キーで通路を開いてください。",
@@ -1493,7 +1479,6 @@ local extendedTranslations = {
         ["Press E or Enter to interact."] = "E または Enter キーで調べます。",
         [". In reach."] = "。範囲内です。",
         ["Press Enter to continue."] = "Enter キーで続けてください。",
-        ["Pukey Access. F1 for help. F2 repeats the current action. T reads the turn and the scoreboard. M opens status or hand when available. B reads the drinks shown this turn. C reads your coins. While exploring, U and I cycle through interactive objects in the area. P starts or cancels auto-navigation to the target. F5 faces the target. Hold Left or Right to turn the camera. Up and Down walk. E prioritizes the radar target when it is in reach. In menus, use the arrows to choose and Enter to confirm. In Settings, Tab moves to the next tab, Shift Tab to the previous tab, Up and Down move between options, and Escape goes back. On a slider, Left and Right or Page Up and Page Down adjust the value. Control Shift F6 repeats focus. F7 and F8 review text. F9 starts text review. F10 repeats the last dialogue. F12 stops speech."] = "Pukey Access。F1 でヘルプ、F2 で現在のアクションを繰り返します。T でターンとスコア、M でステータスや手札。B で飲み物、C でコインを読み上げます。探索中は U と I で対象を切り替え、P で自動移動を開始またはキャンセル。F5 で対象を向きます。左右キーを長押しして視点を回転、上下キーで移動。E で範囲内のレーダー対象を調べます。メニューでは矢印キーと Enter で操作します。設定では Tab で次のタブ、Shift Tab で前のタブ。上下キーで項目を選択、Escape で戻る。スライダーは左右キーまたは Page Up、Page Down で調整します。Control Shift F6 でフォーカスを繰り返し、F7 と F8 でテキストレビュー、F9 で更新。F10 で最後の会話、F12 で読み上げ停止。",
     },
     ["ko"] = {
         ["Same as game"] = "게임 언어 따르기",
@@ -1593,7 +1578,6 @@ local extendedTranslations = {
         ["You can use it now."] = "지금 사용할 수 있습니다.",
         ["Focused card"] = "현재 선택된 카드",
         ["Required intoxication %d"] = "필요한 취기 %d",
-        ["Focused card. Use screen text review to read its description."] = "선택된 카드입니다. 텍스트 검토로 설명을 읽으세요.",
         ["No drink selection has been shown this turn."] = "이번 턴에는 아직 음료 선택이 표시되지 않았습니다.",
         ["View status or View hand is unavailable on this screen."] = "이 화면에서는 상태 또는 손패를 볼 수 없습니다.",
         ["Select the bathroom door on the radar and press E to open the passage."] = "레이더에서 욕실 문을 선택하고 E 키로 통로를 여세요.",
@@ -1700,7 +1684,6 @@ local extendedTranslations = {
         ["Press E or Enter to interact."] = "E 또는 Enter 키로 상호작용하세요.",
         [". In reach."] = ". 범위 안입니다.",
         ["Press Enter to continue."] = "Enter 키로 계속하세요.",
-        ["Pukey Access. F1 for help. F2 repeats the current action. T reads the turn and the scoreboard. M opens status or hand when available. B reads the drinks shown this turn. C reads your coins. While exploring, U and I cycle through interactive objects in the area. P starts or cancels auto-navigation to the target. F5 faces the target. Hold Left or Right to turn the camera. Up and Down walk. E prioritizes the radar target when it is in reach. In menus, use the arrows to choose and Enter to confirm. In Settings, Tab moves to the next tab, Shift Tab to the previous tab, Up and Down move between options, and Escape goes back. On a slider, Left and Right or Page Up and Page Down adjust the value. Control Shift F6 repeats focus. F7 and F8 review text. F9 starts text review. F10 repeats the last dialogue. F12 stops speech."] = "Pukey Access. F1 도움말, F2 현재 행동 반복. T는 턴과 점수를 읽습니다. M은 가능한 상태나 손패를 엽니다. B는 음료, C는 코인을 읽습니다. 탐색 중 U와 I는 물체를 전환하고 P는 자동 이동을 시작하거나 취소합니다. F5는 대상을 바라봅니다. 왼쪽이나 오른쪽 방향키를 눌러 카메라를 돌리고 위아래 방향키로 이동하세요. E는 범위 안의 레이더 대상과 상호작용합니다. 메뉴에서는 방향키로 선택하고 Enter 키로 확인하세요. 설정에서 Tab은 다음 탭, Shift Tab은 이전 탭으로 이동합니다. 위아래 방향키로 옵션을 선택하고 Escape로 돌아갑니다. 슬라이더는 좌우 방향키나 Page Up, Page Down으로 조정하세요. Control Shift F6은 포커스를 반복합니다. F7과 F8은 텍스트 검토, F9는 새로고침입니다. F10은 마지막 대화 반복, F12는 읽기 중지입니다.",
     },
     ["th"] = {
         ["Same as game"] = "ตามภาษาของเกม",
@@ -1800,7 +1783,6 @@ local extendedTranslations = {
         ["You can use it now."] = "สามารถใช้ได้ตอนนี้",
         ["Focused card"] = "ไพ่ที่เลือกอยู่",
         ["Required intoxication %d"] = "ระดับความเมาที่ต้องการ %d",
-        ["Focused card. Use screen text review to read its description."] = "ไพ่ที่เลือกอยู่ ใช้การทบทวนข้อความเพื่ออ่านคำอธิบาย",
         ["No drink selection has been shown this turn."] = "ยังไม่มีการแสดงตัวเลือกเครื่องดื่มในเทิร์นนี้",
         ["View status or View hand is unavailable on this screen."] = "ไม่สามารถดูสถานะหรือไพ่ในมือบนหน้าจอนี้ได้",
         ["Select the bathroom door on the radar and press E to open the passage."] = "เลือกประตูห้องน้ำบนเรดาร์ แล้วกด E เพื่อเปิดทาง",
@@ -1907,7 +1889,6 @@ local extendedTranslations = {
         ["Press E or Enter to interact."] = "กด E หรือ Enter เพื่อโต้ตอบ",
         [". In reach."] = ". อยู่ในระยะ",
         ["Press Enter to continue."] = "กด Enter เพื่อดำเนินการต่อ",
-        ["Pukey Access. F1 for help. F2 repeats the current action. T reads the turn and the scoreboard. M opens status or hand when available. B reads the drinks shown this turn. C reads your coins. While exploring, U and I cycle through interactive objects in the area. P starts or cancels auto-navigation to the target. F5 faces the target. Hold Left or Right to turn the camera. Up and Down walk. E prioritizes the radar target when it is in reach. In menus, use the arrows to choose and Enter to confirm. In Settings, Tab moves to the next tab, Shift Tab to the previous tab, Up and Down move between options, and Escape goes back. On a slider, Left and Right or Page Up and Page Down adjust the value. Control Shift F6 repeats focus. F7 and F8 review text. F9 starts text review. F10 repeats the last dialogue. F12 stops speech."] = "Pukey Access กด F1 เพื่อขอความช่วยเหลือ F2 อ่านการกระทำปัจจุบันซ้ำ T อ่านเทิร์นและคะแนน M เปิดสถานะหรือไพ่ในมือเมื่อใช้ได้ B อ่านเครื่องดื่ม C อ่านเหรียญ เมื่อสำรวจใช้ U และ I สลับวัตถุ P เริ่มหรือยกเลิกการนำทางอัตโนมัติ F5 หันหน้าไปยังเป้าหมาย กดซ้ายหรือขวาค้างเพื่อหมุนกล้อง ขึ้นและลงเพื่อเดิน E โต้ตอบกับเป้าหมายเรดาร์ที่อยู่ในระยะ ในเมนูใช้ลูกศรและ Enter ในการตั้งค่า Tab ไปแท็บถัดไป Shift Tab ย้อนกลับ ใช้ขึ้นลงเพื่อเลือกและ Escape เพื่อกลับ ใช้ซ้าย ขวา Page Up หรือ Page Down เพื่อปรับแถบเลื่อน Control Shift F6 อ่านจุดโฟกัสซ้ำ F7 และ F8 ทบทวนข้อความ F9 รีเฟรชการทบทวน F10 อ่านบทสนทนาล่าสุดซ้ำ F12 หยุดการอ่าน",
     },
     ["zh-TW"] = {
         ["Same as game"] = "跟隨游戲語言",
@@ -2007,7 +1988,6 @@ local extendedTranslations = {
         ["You can use it now."] = "現在可以使用。",
         ["Focused card"] = "當前選中的牌",
         ["Required intoxication %d"] = "所需醉酒程度 %d",
-        ["Focused card. Use screen text review to read its description."] = "當前選中的牌。使用文字瀏覽快捷鍵閱讀說明。",
         ["No drink selection has been shown this turn."] = "本回合尚未顯示酒水選擇。",
         ["View status or View hand is unavailable on this screen."] = "此畫面無法查看狀態或手牌。",
         ["Select the bathroom door on the radar and press E to open the passage."] = "在雷達上選擇浴室門，然后按 E 打開通道。",
@@ -2114,7 +2094,6 @@ local extendedTranslations = {
         ["Press E or Enter to interact."] = "按 E 或 Enter 互動。",
         [". In reach."] = "。已到范圍內。",
         ["Press Enter to continue."] = "按 Enter 繼續。",
-        ["Pukey Access. F1 for help. F2 repeats the current action. T reads the turn and the scoreboard. M opens status or hand when available. B reads the drinks shown this turn. C reads your coins. While exploring, U and I cycle through interactive objects in the area. P starts or cancels auto-navigation to the target. F5 faces the target. Hold Left or Right to turn the camera. Up and Down walk. E prioritizes the radar target when it is in reach. In menus, use the arrows to choose and Enter to confirm. In Settings, Tab moves to the next tab, Shift Tab to the previous tab, Up and Down move between options, and Escape goes back. On a slider, Left and Right or Page Up and Page Down adjust the value. Control Shift F6 repeats focus. F7 and F8 review text. F9 starts text review. F10 repeats the last dialogue. F12 stops speech."] = "Pukey Access。F1 幫助，F2 重復當前動作。T 朗讀回合和比分。M 在可用時打開狀態或手牌。B 朗讀酒水，C 朗讀金幣。探索中 U 和 I 切換互動物體，P 啟動或取消自動導航，F5 朝向目標。按住左或右方向鍵轉動視角，上下方向鍵移動。E 優先與范圍內的雷達目標互動。菜單中用方向鍵選擇，Enter 確認。設置中 Tab 切換下一分頁，Shift Tab 切換上一頁。上下方向鍵選擇，Escape 返回。滑塊使用左右方向鍵或 Page Up、Page Down 調節。Control Shift F6 重復焦點。F7 和 F8 瀏覽文字，F9 刷新。F10 重復最后一句對話，F12 停止朗讀。",
     },
     ["es-419"] = {
         ["Same as game"] = "Igual que el juego",
@@ -2214,7 +2193,6 @@ local extendedTranslations = {
         ["You can use it now."] = "Puedes usarla ahora.",
         ["Focused card"] = "Carta enfocada",
         ["Required intoxication %d"] = "Embriaguez necesaria %d",
-        ["Focused card. Use screen text review to read its description."] = "Carta enfocada. Usa la revisión de texto para leer la descripción.",
         ["No drink selection has been shown this turn."] = "Aún no se han mostrado las bebidas de este turno.",
         ["View status or View hand is unavailable on this screen."] = "Ver estado o Ver mano no está disponible en esta pantalla.",
         ["Select the bathroom door on the radar and press E to open the passage."] = "Selecciona la puerta del baño en el radar y presiona E para abrir el paso.",
@@ -2321,13 +2299,7 @@ local extendedTranslations = {
         ["Press E or Enter to interact."] = "Presiona E o Enter para interactuar.",
         [". In reach."] = ". Al alcance.",
         ["Press Enter to continue."] = "Presiona Enter para continuar.",
-        ["Pukey Access. F1 for help. F2 repeats the current action. T reads the turn and the scoreboard. M opens status or hand when available. B reads the drinks shown this turn. C reads your coins. While exploring, U and I cycle through interactive objects in the area. P starts or cancels auto-navigation to the target. F5 faces the target. Hold Left or Right to turn the camera. Up and Down walk. E prioritizes the radar target when it is in reach. In menus, use the arrows to choose and Enter to confirm. In Settings, Tab moves to the next tab, Shift Tab to the previous tab, Up and Down move between options, and Escape goes back. On a slider, Left and Right or Page Up and Page Down adjust the value. Control Shift F6 repeats focus. F7 and F8 review text. F9 starts text review. F10 repeats the last dialogue. F12 stops speech."] = "Pukey Access. F1 para ayuda. F2 repite la acción actual. T lee el turno y el marcador. M abre el estado o la mano cuando está disponible. B lee las bebidas del turno. C lee tus monedas. Durante la exploración, U e I alternan entre objetos interactivos. P inicia o cancela la navegación automática. F5 mira al objetivo. Mantén izquierda o derecha para girar la cámara. Arriba y abajo permiten caminar. E da prioridad al objetivo del radar si está al alcance. En los menús, usa las flechas para elegir e Enter para confirmar. En Configuración, Tab avanza de pestaña y Shift Tab retrocede. Arriba y abajo recorren las opciones y Escape vuelve atrás. En un deslizador, usa izquierda y derecha o Page Up y Page Down para ajustar el valor. Control Shift F6 repite el foco. F7 y F8 revisan el texto. F9 inicia la revisión. F10 repite el último diálogo. F12 detiene la lectura.",
     },
-}
-local localizedHelp = {
-    es = "Pukey Access. F1 para ayuda. F2 repite la acción actual. T lee el turno y el marcador. M abre el estado o la mano cuando está disponible. B lee las bebidas del turno. C lee tus monedas. Durante la exploración, U e I alternan entre objetos interactivos. P inicia o cancela la navegación automática. F5 mira al objetivo. Mantén izquierda o derecha para girar la cámara. Arriba y abajo permiten caminar. E da prioridad al objetivo del radar si está al alcance. En los menús, usa las flechas para elegir e Intro para confirmar. En Configuración, Tab avanza de pestaña y Mayús Tab retrocede. Arriba y abajo recorren las opciones y Escape vuelve atrás. En un deslizador, usa izquierda y derecha o Re Pág y Av Pág para ajustar el valor. Control Mayús F6 repite el foco. F7 y F8 revisan el texto. F9 inicia la revisión. F10 repite el último diálogo. F12 detiene la lectura.",
-    fr = "Pukey Access. F1 pour l'aide. F2 répète l'action actuelle. T lit le tour et le score. M ouvre le statut ou la main si disponible. B lit les boissons du tour. C lit vos pièces. En exploration, U et I parcourent les objets interactifs. P lance ou annule la navigation automatique. F5 oriente vers la cible. Maintenez gauche ou droite pour tourner la caméra. Haut et bas permettent de marcher. E donne la priorité à la cible du radar si elle est à portée. Dans les menus, utilisez les flèches pour choisir et Entrée pour confirmer. Dans les paramètres, Tab passe à l'onglet suivant et Maj Tab au précédent. Haut et bas parcourent les options et Échap revient en arrière. Sur un curseur, gauche et droite ou Page précédente et Page suivante règlent la valeur. Contrôle Maj F6 répète le focus. F7 et F8 parcourent le texte. F9 démarre la revue. F10 répète le dernier dialogue. F12 arrête la lecture.",
-    tr = "Pukey Access. Yardım için F1. F2 mevcut eylemi tekrarlar. T turu ve puan tablosunu okur. M mevcutsa durumu veya eli açar. B turun içeceklerini okur. C jetonlarınızı okur. Keşifte U ve I etkileşimli nesneler arasında geçiş yapar. P hedefe otomatik gezinmeyi başlatır veya iptal eder. F5 hedefe döner. Kamerayı çevirmek için sol veya sağ ok tuşunu basılı tutun. Yukarı ve aşağı okları yürütür. E erişim mesafesindeki radar hedefine öncelik verir. Menülerde seçim için okları, onay için Enter'ı kullanın. Ayarlarda Tab sonraki sekmeye, Shift Tab önceki sekmeye geçer. Yukarı ve aşağı seçenekler arasında ilerler, Escape geri döner. Kaydırıcıda değeri ayarlamak için sol ve sağ okları veya Page Up ve Page Down tuşlarını kullanın. Control Shift F6 odağı tekrarlar. F7 ve F8 metni inceler. F9 incelemeyi başlatır. F10 son diyaloğu tekrarlar. F12 konuşmayı durdurur.",
 }
 local function phrase(pt, en)
     if languageCode == "pt" then return pt end
@@ -2355,12 +2327,16 @@ local function startBridge()
         return
     end
     file:close()
-    local ok = os.execute('start "" /b "' .. executable .. '" --follow-game')
-    if ok then
-        log("Requested automatic NVDA bridge startup.")
-    else
-        log("Could not start the NVDA bridge.")
-    end
+    -- This is the fixed, locally installed windowless bridge executable. Launch it
+    -- through the engine's platform launcher to avoid allocating a command console.
+    ExecuteInGameThread(function()
+        local library = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+        local url = "file:///" .. executable:gsub("\\", "/"):gsub("[^%w%-%._~/:]", function(char)
+            return ("%%%02X"):format(char:byte())
+        end)
+        local ok = pcall(function() library:LaunchURL(url) end)
+        log(ok and "Requested automatic NVDA bridge startup." or "Could not start the NVDA bridge.")
+    end)
 end
 
 local function safe(fn, ...)
@@ -2532,24 +2508,19 @@ local function refreshLanguage()
     if english then
         labels = {
             checked = "Checked", unchecked = "Unchecked", disabled = "Unavailable", noText = "No readable text here.",
-            endReview = "End of text.", startReview = "Start of text.", unavailable = "Unlabelled control",
+            unavailable = "Unlabelled control",
             position = "%d of %d", tab = "Tab %d of %d. %s",
-            help = "Pukey Access. F1 for help. F2 repeats the current action. T reads the turn and the scoreboard. M opens status or hand when available. B reads the drinks shown this turn. C reads your coins. While exploring, U and I cycle through interactive objects in the area. P starts or cancels auto-navigation to the target. F5 faces the target. Hold Left or Right to turn the camera. Up and Down walk. E prioritizes the radar target when it is in reach. In menus, use the arrows to choose and Enter to confirm. In Settings, Tab changes tabs, Up and Down move between options, and Escape goes back. On a slider, Left and Right or Page Up and Page Down adjust the value. Control Shift F6 repeats focus. F7 and F8 review text. F9 starts text review. F10 repeats the last dialogue. F12 stops speech.",
         }
     else
         labels = {
             checked = "Marcado", unchecked = "Desmarcado", disabled = "Indisponível", noText = "Sem texto legível nesta tela.",
-            endReview = "Fim do texto.", startReview = "Início do texto.", unavailable = "Controle sem rótulo",
+            unavailable = "Controle sem rótulo",
             position = "%d de %d", tab = "Aba %d de %d. %s",
-            help = "Pukey Access. F1 para ajuda. F2 repete a ação atual. T lê o turno e o placar. M abre Ver status ou Ver mão quando disponível. B lê as bebidas da roleta. C lê as moedas. Na exploração, U e I alternam entre os interagíveis da área. P inicia ou cancela a autonavegação até o alvo. F5 mira no alvo. Segure esquerda ou direita para girar a câmera. Cima e baixo caminham. E dá prioridade ao alvo do radar quando ele está ao alcance. Nos menus, use as setas para escolher e Enter para confirmar. Em Configurações, Tab troca de aba, cima e baixo percorrem as opções, e Escape volta. Em um controle deslizante, use esquerda e direita ou Page Up e Page Down para ajustar o valor. Control Shift F6 repete o foco. F7 e F8 percorrem os textos. F9 inicia a revisão. F10 repete a última fala. F12 interrompe a leitura.",
         }
     end
-    if english then labels.help = labels.help:gsub("Tab changes tabs", "Tab moves to the next tab, Shift Tab to the previous tab") end
     for key, value in pairs(labels) do
         if english then labels[key] = phrase(value, value) end
     end
-    labels.help = localizedHelp[languageCode] or labels.help
-    if languageCode == "pt" then labels.help = labels.help:gsub("Tab troca de aba", "Tab avança de aba, Shift Tab volta à aba anterior") end
 end
 
 local function currentMenu()
@@ -2682,7 +2653,7 @@ modSettings = dofile(SCRIPT_DIRECTORY .. "/settings.lua") {
         end
     end,
     subtitlesChanged = function()
-        lastDialogue, dialogueKey, review, reviewIndex = nil, nil, {}, 0
+        spokenDialogueKey, spokenApproachMessage = nil, nil
     end,
 }
 
@@ -3020,7 +2991,6 @@ end
 
 local function readHelp(menu)
     local active, visibleHelp, newHelp = {}, {}, {}
-    helpLines = {}
     local function capture(widget, class)
         if not visible(widget) then return end
         local address = call(widget, "GetAddress")
@@ -3036,7 +3006,6 @@ local function readHelp(menu)
             end
         end
         active[address] = content
-        for _, line in ipairs(lines) do helpLines[#helpLines + 1] = line end
         visibleHelp[#visibleHelp + 1] = content
         if helpMessages[address] ~= content then newHelp[#newHelp + 1] = content end
     end
@@ -3078,11 +3047,27 @@ local function readHelp(menu)
     if #newHelp == 0 or send("dialogue", table.concat(newHelp, ". ")) then helpMessages = active end
 end
 
+local function rememberDialogue(line)
+    if historyIndex == #dialogueHistory then historyIndex = nil end
+    dialogueHistory[#dialogueHistory + 1] = line
+end
+
+local function historyStep(direction)
+    local index = historyIndex and historyIndex + direction or (#dialogueHistory + 1 + direction)
+    if #dialogueHistory == 0 then historyPending = modSettings.historyMessage("empty")
+    elseif index < 1 then historyPending = modSettings.historyMessage("start")
+    elseif index > #dialogueHistory then historyPending = modSettings.historyMessage("end")
+    else
+        historyIndex = index
+        historyPending = dialogueHistory[index]
+    end
+    if send("review", historyPending) then historyPending = nil end
+end
+
 local function readDialogue()
     if not valid(dialogue) then dialogue = FindFirstOf("BCS_DialogueSubsystem") end
-    if not modSettings.subtitlesEnabled() then return end
     if field(dialogue, "bDialogueVisible") ~= true then
-        dialogueKey = nil
+        dialogueKey, spokenDialogueKey = nil, nil
         return
     end
     local request = field(dialogue, "CurrentDialogueRequest")
@@ -3093,18 +3078,23 @@ local function readDialogue()
     local id = safe(function() return request.RequestID end) or field(dialogue, "DialogueRequestId")
     local key = tostring(address) .. ":" .. tostring(id) .. ":" .. line
     if dialogueKey ~= key then
-        lastDialogue = line
-        if send("dialogue", line) then dialogueKey = key end
+        dialogueKey = key
+        rememberDialogue(line)
     end
+    if modSettings.subtitlesEnabled() and spokenDialogueKey ~= key and send("dialogue", line) then spokenDialogueKey = key end
 end
 
 local function readApproachMessage()
     local line = text(call(dialogue, "GetApproachMessage"))
     if line == "" then
-        approachMessage = nil
-    elseif line ~= approachMessage and send("dialogue", line) then
-        approachMessage = line
+        approachMessage, spokenApproachMessage = nil, nil
+        return
     end
+    if line ~= approachMessage then
+        approachMessage = line
+        if dialogueHistory[#dialogueHistory] ~= line then rememberDialogue(line) end
+    end
+    if modSettings.subtitlesEnabled() and spokenApproachMessage ~= line and send("dialogue", line) then spokenApproachMessage = line end
 end
 
 local function poll()
@@ -3122,7 +3112,7 @@ local function poll()
     local nextMenu = call(menu, "GetAddress")
     local newMenu = menuKey ~= nextMenu
     if newMenu then
-        review, reviewIndex, focusKey, menuPromptKey = {}, 0, nil, nil
+        focusKey, menuPromptKey = nil, nil
     end
     local control = field(menu, "CurrentComponent")
     if not visible(control) then control = focusedIn(menu, { count = 180 }, 0) end
@@ -3150,7 +3140,6 @@ local function poll()
             if action ~= "" then menuPromptKey = action end
             if nextSection then
                 sectionKey = nextSection
-                review, reviewIndex = {}, 0
             end
         end
     end
@@ -3160,50 +3149,11 @@ local function poll()
     readHelp(menu)
     updateSkipFocus()
     modSettings.announcePending()
-end
-
-local function collectReview()
-    local output, seen = {}, {}
-    local menu = currentMenu()
-    local budget = { remaining = 1200, controlValues = true, skipDialogue = true }
-    if valid(menu) then
-        inspect(menu, output, seen, budget, 0)
-    end
-    if not (isA(menu, "BCS_SettingConfirmDialog") or isHelpDialog(menu)
-        or isA(menu, "BCS_ChoiceListWidget") or isA(menu, "BCS_DifficultySelectDialog")) then
-        local controller = FindFirstOf("PlayerController")
-        local library = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
-        local roots = {}
-        if valid(controller) and valid(library) and valid(UI.UserWidget) then
-            safe(function() library:GetAllWidgetsOfClass(controller, roots, UI.UserWidget, true) end)
-            roots = roots.FoundWidgets or roots
-        end
-        if #roots == 0 then
-            for _, root in ipairs(FindAllOf("UserWidget") or {}) do
-                if call(root, "IsInViewport") == true then roots[#roots + 1] = root end
-            end
-        end
-        for i = 1, #roots do inspect(roots[i], output, seen, budget, 0) end
-    end
-    if field(dialogue, "bDialogueVisible") == true and lastDialogue then append(output, seen, lastDialogue) end
-    append(output, seen, approachMessage or "")
-    for _, line in ipairs(helpLines) do append(output, seen, line) end
-    append(output, seen, gameplay.repeatAction(menu))
-    review, reviewIndex = output, 0
-end
-
-local function reviewStep(delta, refresh)
-    if refresh or #review == 0 then collectReview() end
-    if #review == 0 then return send("review", labels.noText) end
-    local nextIndex = reviewIndex == 0 and (delta > 0 and 1 or #review) or reviewIndex + delta
-    if nextIndex < 1 then return send("review", labels.startReview) end
-    if nextIndex > #review then return send("review", labels.endReview) end
-    reviewIndex = nextIndex
-    send("review", ("%d / %d. %s"):format(reviewIndex, #review, review[reviewIndex]))
+    if historyPending and send("review", historyPending) then historyPending = nil end
 end
 
 local function bind(key, callback, modifiers)
-    RegisterKeyBind(key, modifiers or SHIFT_CTRL, function()
+    RegisterKeyBind(key, modifiers or {}, function()
         ExecuteInGameThread(function()
             if changingMap then return end
             local ok, err = pcall(callback)
@@ -3233,16 +3183,8 @@ LoopInGameThreadWithDelay(0, function()
 end)
 
 local actions = {}
-actions.focus = function()
-    local action = gameplay.repeatAction(currentMenu())
-    if focusText then send("review", focusText)
-    elseif action ~= "" then send("review", action)
-    else reviewStep(1, true) end
-end
-actions.reviewPrevious = function() reviewStep(-1, false) end
-actions.reviewNext = function() reviewStep(1, false) end
-actions.reviewRefresh = function() reviewStep(1, true) end
-actions.dialogue = function() send("review", lastHelp or approachMessage or lastDialogue or labels.noText) end
+actions.historyPrevious = function() historyStep(-1) end
+actions.historyNext = function() historyStep(1) end
 actions.help = function()
     local menu = currentMenu()
     local control = field(menu, "CurrentComponent")
@@ -3251,13 +3193,10 @@ actions.help = function()
     if action and lastHelp then action = action .. " " .. lastHelp end
     if not valid(menu) and findSkip("BCS_ComicEventWidget") then action = skipHelp(false) end
     if not valid(menu) and findSkip("BCS_BootNoticeWidget") then action = skipHelp(true) end
-    local help = action or lastHelp or labels.help
-    if modSettings.hasRemappedControls() then
-        if not action and not lastHelp then
-            help = modSettings.navigationHelp()
-        end
-        help = help .. ". " .. modSettings.shortcutsHelp()
-    end
+    local help = action or lastHelp
+    if not help then help = modSettings.navigationHelp() .. ". " .. modSettings.shortcutsHelp()
+    elseif modSettings.hasRemappedControls() then help = help .. ". " .. modSettings.shortcutsHelp()
+    else help = help .. ". " .. modSettings.historyHelp() end
     send("review", help)
 end
 actions["repeat"] = function()
@@ -3279,7 +3218,6 @@ actions.navigate = function() gameplay.toggleNavigation(currentMenu(), dialogue)
 actions.left = function() gameplay.turnInExploration(currentMenu(), -1) end
 actions.right = function() gameplay.turnInExploration(currentMenu(), 1) end
 actions.interact = function() gameplay.interactNearby(currentMenu(), dialogue, true) end
-actions.stop = function() send("stop") end
 actions.nextTab = function() nextSettingsTab(1) end
 actions.previousTab = function() nextSettingsTab(-1) end
 actions.sliderUp = function() adjustSetting(currentMenu(), 1) end
@@ -3291,8 +3229,7 @@ local function dispatchShortcut(shortcut)
     for _, control in ipairs(controls) do
         local id = control[1]
         if bindings[id] == shortcut then
-            if not modSettings.isControlList() or id == "stop" or id == "focus" or id == "help"
-                or id == "reviewPrevious" or id == "reviewNext" or id == "reviewRefresh" then actions[id]() end
+            if not modSettings.isControlList() or id == "help" or id == "historyPrevious" or id == "historyNext" then actions[id]() end
             return
         end
     end
@@ -3342,12 +3279,12 @@ local function resetScene()
     restoreReturnInput()
     gameplay.reset()
     modSettings.reset()
-    navigation, dialogue, dialogueKey, focusKey, menuKey = nil, nil, nil, nil, nil
+    navigation, dialogue, dialogueKey, spokenDialogueKey, focusKey, menuKey = nil, nil, nil, nil, nil, nil
     menuPromptKey = nil
-    approachMessage = nil
-    helpMessages, helpLines, lastHelp = {}, {}, nil
+    approachMessage, spokenApproachMessage = nil, nil
+    helpMessages, lastHelp = {}, nil
     sequenceKey, sectionKey = nil, nil
-    focusText, lastDialogue, review, reviewIndex = nil, nil, {}, 0
+    focusText = nil
     bootSkipFocus, storySkip, storySkipSelected = nil, nil, nil
     scanCount = 0
 end

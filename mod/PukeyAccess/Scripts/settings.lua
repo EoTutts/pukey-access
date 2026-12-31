@@ -19,12 +19,8 @@ return function(api)
         { "interact", "E", "Interagir com alvo", "Interact with target" },
         { "left", "J", "Girar câmera à esquerda", "Turn camera left" },
         { "right", "L", "Girar câmera à direita", "Turn camera right" },
-        { "focus", "Ctrl+Shift+F6", "Repetir foco", "Repeat focus" },
-        { "reviewPrevious", "Ctrl+Shift+F7", "Texto anterior", "Previous text" },
-        { "reviewNext", "Ctrl+Shift+F8", "Próximo texto", "Next text" },
-        { "reviewRefresh", "Ctrl+Shift+F9", "Atualizar revisão", "Refresh review" },
-        { "dialogue", "Ctrl+Shift+F10", "Repetir última fala", "Repeat last dialogue" },
-        { "stop", "Ctrl+Shift+F12", "Parar leitura", "Stop speech" },
+        { "historyPrevious", "Comma", "Fala anterior no histórico", "Previous dialogue in history" },
+        { "historyNext", "Period", "Próxima fala no histórico", "Next dialogue in history" },
         { "nextTab", "Tab", "Próxima aba", "Next settings tab" },
         { "previousTab", "Shift+Tab", "Aba anterior", "Previous settings tab" },
         { "sliderUp", "Page Up", "Aumentar valor", "Increase slider value" },
@@ -71,19 +67,36 @@ return function(api)
             if bindings[id] and allowed[key] then loaded[id] = key end
         end
         savedBindings:close()
-        local seen, validConfig = {}, true
-        for _, control in ipairs(controls) do
-            local key = loaded[control[1]] or control[2]
-            if seen[key] then validConfig = false end
-            seen[key] = true
+        -- Keep existing custom shortcuts when migrating to new actions. Reserve the new
+        -- history defaults if the old configuration did not contain history bindings.
+        local seen = {}
+        for _, id in ipairs({ "historyPrevious", "historyNext" }) do
+            if not loaded[id] then seen[bindings[id]] = id end
         end
-        if validConfig then for id, key in pairs(loaded) do bindings[id] = key end end
+        for _, control in ipairs(controls) do
+            local id, key = control[1], loaded[control[1]]
+            if key and (not seen[key] or seen[key] == id) then
+                bindings[id], seen[key] = key, id
+            end
+        end
+        for _, control in ipairs(controls) do
+            local id = control[1]
+            if seen[bindings[id]] ~= id then
+                local key = control[2]
+                if seen[key] then
+                    for _, candidate in ipairs(keyOrder) do
+                        if not seen[candidate] then key = candidate; break end
+                    end
+                end
+                bindings[id], seen[key] = key, id
+            end
+        end
     end
     local language, subtitles, detailed, checkOnStartup = 1, true, false, true
     local page, attempted
     local hiddenCaptions = {}
     local hooks, activate = {}, nil
-    local modal, check, approvedUpdate, startupStarted, startupControls
+    local modal, check, approvedUpdate, approvedAt, startupStarted, startupControls
     local checkCounter = 0
 
     local file = io.open(path, "r")
@@ -108,23 +121,23 @@ return function(api)
     local controlTexts = {
         "Contextual help", "Repeat action", "Read turn and score", "Open status or hand", "Read drinks", "Read coins",
         "Previous object", "Next object", "Auto-navigation", "Face target", "Interact with target", "Turn camera left", "Turn camera right",
-        "Repeat focus", "Previous text", "Next text", "Refresh review", "Repeat last dialogue", "Stop speech", "Remap controls",
+        "Remap controls",
         "Reset to defaults", "Press a new key", "Press a new key. Escape cancels.", "Controls reset to defaults.", "Remapping canceled.",
         "Reserved key. Choose another key.", "That key is already in use. Choose another.", "Control changed to %s.",
     }
     local controlTranslations = {
-        es = "Ayuda contextual|Repetir acción|Leer turno y marcador|Abrir estado o mano|Leer bebidas|Leer monedas|Objeto anterior|Objeto siguiente|Navegación automática|Mirar al objetivo|Interactuar con el objetivo|Girar cámara a la izquierda|Girar cámara a la derecha|Repetir foco|Texto anterior|Texto siguiente|Actualizar revisión|Repetir último diálogo|Detener lectura|Reasignar controles|Restablecer valores predeterminados|Pulsa una nueva tecla|Pulsa una nueva tecla. Escape cancela.|Controles restablecidos.|Reasignación cancelada.|Tecla reservada. Elige otra.|Esa tecla ya está en uso. Elige otra.|Control cambiado a %s.",
-        fr = "Aide contextuelle|Répéter l’action|Lire le tour et le score|Ouvrir le statut ou la main|Lire les boissons|Lire les pièces|Objet précédent|Objet suivant|Navigation automatique|Faire face à la cible|Interagir avec la cible|Tourner la caméra à gauche|Tourner la caméra à droite|Répéter le focus|Texte précédent|Texte suivant|Actualiser la revue|Répéter le dernier dialogue|Arrêter la lecture|Réattribuer les commandes|Rétablir les commandes par défaut|Appuyez sur une nouvelle touche|Appuyez sur une nouvelle touche. Échap annule.|Commandes réinitialisées.|Réattribution annulée.|Touche réservée. Choisissez-en une autre.|Cette touche est déjà utilisée. Choisissez-en une autre.|Commande modifiée en %s.",
-        tr = "Bağlamsal yardım|Eylemi tekrarla|Turu ve skoru oku|Durumu veya eli aç|İçecekleri oku|Jetonları oku|Önceki nesne|Sonraki nesne|Otomatik gezinme|Hedefe dön|Hedefle etkileşime gir|Kamerayı sola çevir|Kamerayı sağa çevir|Odağı tekrarla|Önceki metin|Sonraki metin|İncelemeyi yenile|Son diyaloğu tekrarla|Okumayı durdur|Tuşları yeniden ata|Varsayılanları geri yükle|Yeni bir tuşa basın|Yeni bir tuşa basın. Escape iptal eder.|Tuşlar varsayılana sıfırlandı.|Yeniden atama iptal edildi.|Ayrılmış tuş. Başka bir tuş seçin.|Bu tuş zaten kullanımda. Başka bir tuş seçin.|Tuş %s olarak değiştirildi.",
-        de = "Kontexthilfe|Aktion wiederholen|Zug und Punktestand lesen|Status oder Hand öffnen|Getränke lesen|Münzen lesen|Vorheriges Objekt|Nächstes Objekt|Automatische Navigation|Zum Ziel ausrichten|Mit Ziel interagieren|Kamera nach links drehen|Kamera nach rechts drehen|Fokus wiederholen|Vorheriger Text|Nächster Text|Textüberprüfung aktualisieren|Letzten Dialog wiederholen|Sprachausgabe stoppen|Steuerung neu belegen|Standard wiederherstellen|Neue Taste drücken|Neue Taste drücken. Escape bricht ab.|Standardbelegung wiederhergestellt.|Neubelegung abgebrochen.|Reservierte Taste. Andere Taste wählen.|Diese Taste wird bereits verwendet. Andere Taste wählen.|Taste geändert auf %s.",
-        it = "Aiuto contestuale|Ripeti azione|Leggi turno e punteggio|Apri stato o mano|Leggi bevande|Leggi monete|Oggetto precedente|Oggetto successivo|Navigazione automatica|Guarda il bersaglio|Interagisci con il bersaglio|Ruota visuale a sinistra|Ruota visuale a destra|Ripeti focus|Testo precedente|Testo successivo|Aggiorna revisione|Ripeti ultimo dialogo|Interrompi lettura|Riassegna comandi|Ripristina impostazioni predefinite|Premi un nuovo tasto|Premi un nuovo tasto. Escape annulla.|Comandi ripristinati.|Riassegnazione annullata.|Tasto riservato. Scegline un altro.|Tasto già in uso. Scegline un altro.|Comando modificato in %s.",
-        pl = "Pomoc kontekstowa|Powtórz akcję|Odczytaj turę i wynik|Otwórz stan lub rękę|Odczytaj napoje|Odczytaj monety|Poprzedni obiekt|Następny obiekt|Automatyczna nawigacja|Skieruj się na cel|Interakcja z celem|Obróć kamerę w lewo|Obróć kamerę w prawo|Powtórz fokus|Poprzedni tekst|Następny tekst|Odśwież przegląd|Powtórz ostatni dialog|Zatrzymaj mowę|Zmień klawisze sterowania|Przywróć domyślne|Naciśnij nowy klawisz|Naciśnij nowy klawisz. Escape anuluje.|Przywrócono domyślne sterowanie.|Anulowano zmianę.|Klawisz zarezerwowany. Wybierz inny.|Ten klawisz jest już używany. Wybierz inny.|Zmieniono klawisz na %s.",
-        ru = "Контекстная помощь|Повтор действия|Прочитать ход и счёт|Открыть статус или руку|Прочитать напитки|Прочитать монеты|Предыдущий объект|Следующий объект|Автонавигация|Повернуться к цели|Взаимодействовать с целью|Повернуть камеру влево|Повернуть камеру вправо|Повторить фокус|Предыдущий текст|Следующий текст|Обновить просмотр|Повторить последний диалог|Остановить речь|Переназначить управление|Восстановить по умолчанию|Нажмите новую клавишу|Нажмите новую клавишу. Escape отменяет.|Управление сброшено.|Переназначение отменено.|Зарезервированная клавиша. Выберите другую.|Клавиша уже используется. Выберите другую.|Клавиша изменена на %s.",
-        ja = "状況別ヘルプ|操作を繰り返す|ターンとスコアを読む|状態または手札を開く|飲み物を読む|コインを読む|前の対象|次の対象|自動移動|対象を向く|対象を調べる|カメラを左に回す|カメラを右に回す|フォーカスを繰り返す|前のテキスト|次のテキスト|レビューを更新|最後の会話を繰り返す|読み上げを停止|キー割り当てを変更|初期設定に戻す|新しいキーを押してください|新しいキーを押してください。Escape でキャンセル。|キー設定を初期化しました。|変更をキャンセルしました。|予約済みのキーです。別のキーを選んでください。|このキーは使用中です。別のキーを選んでください。|キーを %s に変更しました。",
-        ko = "상황별 도움말|행동 반복|턴과 점수 읽기|상태 또는 손패 열기|음료 읽기|코인 읽기|이전 물체|다음 물체|자동 이동|대상 바라보기|대상과 상호작용|카메라 왼쪽 회전|카메라 오른쪽 회전|포커스 반복|이전 텍스트|다음 텍스트|텍스트 검토 새로고침|마지막 대화 반복|음성 중지|조작 키 변경|기본값 복원|새 키를 누르세요|새 키를 누르세요. Escape로 취소합니다.|조작 키가 초기화되었습니다.|키 변경을 취소했습니다.|예약된 키입니다. 다른 키를 선택하세요.|이미 사용 중인 키입니다. 다른 키를 선택하세요.|조작 키가 %s로 변경되었습니다.",
-        th = "ความช่วยเหลือตามบริบท|ทำซ้ำการกระทำ|อ่านเทิร์นและคะแนน|เปิดสถานะหรือไพ่ในมือ|อ่านเครื่องดื่ม|อ่านเหรียญ|วัตถุก่อนหน้า|วัตถุถัดไป|นำทางอัตโนมัติ|หันหน้าไปยังเป้าหมาย|โต้ตอบกับเป้าหมาย|หมุนกล้องไปทางซ้าย|หมุนกล้องไปทางขวา|อ่านจุดโฟกัสซ้ำ|ข้อความก่อนหน้า|ข้อความถัดไป|รีเฟรชการทบทวน|อ่านบทสนทนาล่าสุดซ้ำ|หยุดการอ่าน|เปลี่ยนปุ่มควบคุม|คืนค่าเริ่มต้น|กดปุ่มใหม่|กดปุ่มใหม่ กด Escape เพื่อยกเลิก|คืนค่าปุ่มควบคุมแล้ว|ยกเลิกการเปลี่ยนปุ่มแล้ว|ปุ่มสงวนไว้ เลือกปุ่มอื่น|ปุ่มนี้ถูกใช้อยู่ เลือกปุ่มอื่น|เปลี่ยนปุ่มเป็น %s แล้ว",
-        ["zh-CN"] = "上下文帮助|重复当前操作|朗读回合和比分|打开状态或手牌|朗读酒水|朗读金币|上一个物体|下一个物体|自动导航|朝向目标|与目标互动|向左旋转视角|向右旋转视角|重复焦点|上一段文字|下一段文字|刷新文字浏览|重复最后一段对话|停止朗读|重新映射按键|恢复默认设置|按下新按键|按下新按键。Escape 取消。|已恢复默认按键。|已取消重新映射。|保留按键，请选择其他按键。|该按键已被使用，请选择其他按键。|按键已更改为 %s。",
-        ["zh-TW"] = "情境說明|重複目前操作|朗讀回合和比分|開啟狀態或手牌|朗讀酒水|朗讀金幣|上一個物件|下一個物件|自動導航|朝向目標|與目標互動|向左旋轉視角|向右旋轉視角|重複焦點|上一段文字|下一段文字|重新整理文字瀏覽|重複最後一段對話|停止朗讀|重新設定按鍵|恢復預設值|按下新按鍵|按下新按鍵。Escape 取消。|已恢復預設按鍵。|已取消重新設定。|保留按鍵，請選擇其他按鍵。|該按鍵已被使用，請選擇其他按鍵。|按鍵已變更為 %s。",
+        es = "Ayuda contextual|Repetir acción|Leer turno y marcador|Abrir estado o mano|Leer bebidas|Leer monedas|Objeto anterior|Objeto siguiente|Navegación automática|Mirar al objetivo|Interactuar con el objetivo|Girar cámara a la izquierda|Girar cámara a la derecha|Reasignar controles|Restablecer valores predeterminados|Pulsa una nueva tecla|Pulsa una nueva tecla. Escape cancela.|Controles restablecidos.|Reasignación cancelada.|Tecla reservada. Elige otra.|Esa tecla ya está en uso. Elige otra.|Control cambiado a %s.",
+        fr = "Aide contextuelle|Répéter l’action|Lire le tour et le score|Ouvrir le statut ou la main|Lire les boissons|Lire les pièces|Objet précédent|Objet suivant|Navigation automatique|Faire face à la cible|Interagir avec la cible|Tourner la caméra à gauche|Tourner la caméra à droite|Réattribuer les commandes|Rétablir les commandes par défaut|Appuyez sur une nouvelle touche|Appuyez sur une nouvelle touche. Échap annule.|Commandes réinitialisées.|Réattribution annulée.|Touche réservée. Choisissez-en une autre.|Cette touche est déjà utilisée. Choisissez-en une autre.|Commande modifiée en %s.",
+        tr = "Bağlamsal yardım|Eylemi tekrarla|Turu ve skoru oku|Durumu veya eli aç|İçecekleri oku|Jetonları oku|Önceki nesne|Sonraki nesne|Otomatik gezinme|Hedefe dön|Hedefle etkileşime gir|Kamerayı sola çevir|Kamerayı sağa çevir|Tuşları yeniden ata|Varsayılanları geri yükle|Yeni bir tuşa basın|Yeni bir tuşa basın. Escape iptal eder.|Tuşlar varsayılana sıfırlandı.|Yeniden atama iptal edildi.|Ayrılmış tuş. Başka bir tuş seçin.|Bu tuş zaten kullanımda. Başka bir tuş seçin.|Tuş %s olarak değiştirildi.",
+        de = "Kontexthilfe|Aktion wiederholen|Zug und Punktestand lesen|Status oder Hand öffnen|Getränke lesen|Münzen lesen|Vorheriges Objekt|Nächstes Objekt|Automatische Navigation|Zum Ziel ausrichten|Mit Ziel interagieren|Kamera nach links drehen|Kamera nach rechts drehen|Steuerung neu belegen|Standard wiederherstellen|Neue Taste drücken|Neue Taste drücken. Escape bricht ab.|Standardbelegung wiederhergestellt.|Neubelegung abgebrochen.|Reservierte Taste. Andere Taste wählen.|Diese Taste wird bereits verwendet. Andere Taste wählen.|Taste geändert auf %s.",
+        it = "Aiuto contestuale|Ripeti azione|Leggi turno e punteggio|Apri stato o mano|Leggi bevande|Leggi monete|Oggetto precedente|Oggetto successivo|Navigazione automatica|Guarda il bersaglio|Interagisci con il bersaglio|Ruota visuale a sinistra|Ruota visuale a destra|Riassegna comandi|Ripristina impostazioni predefinite|Premi un nuovo tasto|Premi un nuovo tasto. Escape annulla.|Comandi ripristinati.|Riassegnazione annullata.|Tasto riservato. Scegline un altro.|Tasto già in uso. Scegline un altro.|Comando modificato in %s.",
+        pl = "Pomoc kontekstowa|Powtórz akcję|Odczytaj turę i wynik|Otwórz stan lub rękę|Odczytaj napoje|Odczytaj monety|Poprzedni obiekt|Następny obiekt|Automatyczna nawigacja|Skieruj się na cel|Interakcja z celem|Obróć kamerę w lewo|Obróć kamerę w prawo|Zmień klawisze sterowania|Przywróć domyślne|Naciśnij nowy klawisz|Naciśnij nowy klawisz. Escape anuluje.|Przywrócono domyślne sterowanie.|Anulowano zmianę.|Klawisz zarezerwowany. Wybierz inny.|Ten klawisz jest już używany. Wybierz inny.|Zmieniono klawisz na %s.",
+        ru = "Контекстная помощь|Повтор действия|Прочитать ход и счёт|Открыть статус или руку|Прочитать напитки|Прочитать монеты|Предыдущий объект|Следующий объект|Автонавигация|Повернуться к цели|Взаимодействовать с целью|Повернуть камеру влево|Повернуть камеру вправо|Переназначить управление|Восстановить по умолчанию|Нажмите новую клавишу|Нажмите новую клавишу. Escape отменяет.|Управление сброшено.|Переназначение отменено.|Зарезервированная клавиша. Выберите другую.|Клавиша уже используется. Выберите другую.|Клавиша изменена на %s.",
+        ja = "状況別ヘルプ|操作を繰り返す|ターンとスコアを読む|状態または手札を開く|飲み物を読む|コインを読む|前の対象|次の対象|自動移動|対象を向く|対象を調べる|カメラを左に回す|カメラを右に回す|キー割り当てを変更|初期設定に戻す|新しいキーを押してください|新しいキーを押してください。Escape でキャンセル。|キー設定を初期化しました。|変更をキャンセルしました。|予約済みのキーです。別のキーを選んでください。|このキーは使用中です。別のキーを選んでください。|キーを %s に変更しました。",
+        ko = "상황별 도움말|행동 반복|턴과 점수 읽기|상태 또는 손패 열기|음료 읽기|코인 읽기|이전 물체|다음 물체|자동 이동|대상 바라보기|대상과 상호작용|카메라 왼쪽 회전|카메라 오른쪽 회전|조작 키 변경|기본값 복원|새 키를 누르세요|새 키를 누르세요. Escape로 취소합니다.|조작 키가 초기화되었습니다.|키 변경을 취소했습니다.|예약된 키입니다. 다른 키를 선택하세요.|이미 사용 중인 키입니다. 다른 키를 선택하세요.|조작 키가 %s로 변경되었습니다.",
+        th = "ความช่วยเหลือตามบริบท|ทำซ้ำการกระทำ|อ่านเทิร์นและคะแนน|เปิดสถานะหรือไพ่ในมือ|อ่านเครื่องดื่ม|อ่านเหรียญ|วัตถุก่อนหน้า|วัตถุถัดไป|นำทางอัตโนมัติ|หันหน้าไปยังเป้าหมาย|โต้ตอบกับเป้าหมาย|หมุนกล้องไปทางซ้าย|หมุนกล้องไปทางขวา|เปลี่ยนปุ่มควบคุม|คืนค่าเริ่มต้น|กดปุ่มใหม่|กดปุ่มใหม่ กด Escape เพื่อยกเลิก|คืนค่าปุ่มควบคุมแล้ว|ยกเลิกการเปลี่ยนปุ่มแล้ว|ปุ่มสงวนไว้ เลือกปุ่มอื่น|ปุ่มนี้ถูกใช้อยู่ เลือกปุ่มอื่น|เปลี่ยนปุ่มเป็น %s แล้ว",
+        ["zh-CN"] = "上下文帮助|重复当前操作|朗读回合和比分|打开状态或手牌|朗读酒水|朗读金币|上一个物体|下一个物体|自动导航|朝向目标|与目标互动|向左旋转视角|向右旋转视角|重新映射按键|恢复默认设置|按下新按键|按下新按键。Escape 取消。|已恢复默认按键。|已取消重新映射。|保留按键，请选择其他按键。|该按键已被使用，请选择其他按键。|按键已更改为 %s。",
+        ["zh-TW"] = "情境說明|重複目前操作|朗讀回合和比分|開啟狀態或手牌|朗讀酒水|朗讀金幣|上一個物件|下一個物件|自動導航|朝向目標|與目標互動|向左旋轉視角|向右旋轉視角|重新設定按鍵|恢復預設值|按下新按鍵|按下新按鍵。Escape 取消。|已恢復預設按鍵。|已取消重新設定。|保留按鍵，請選擇其他按鍵。|該按鍵已被使用，請選擇其他按鍵。|按鍵已變更為 %s。",
     }
     local controlLocale = {}
     for code, translations in pairs(controlTranslations) do
@@ -150,10 +163,44 @@ return function(api)
     for code, entries in pairs(extraControlTranslations) do
         for index, value in ipairs(entries) do controlLocale[code][extraControlTexts[index]] = value end
     end
+    local historyTexts = { "Previous dialogue in history", "Next dialogue in history", "Comma (,)", "Period (.)", "No dialogue in history.", "Beginning of dialogue history.", "End of dialogue history." }
+    local historyTranslations = {
+        es = { "Diálogo anterior del historial", "Diálogo siguiente del historial", "Coma (,)", "Punto (.)", "No hay diálogos en el historial.", "Inicio del historial de diálogos.", "Fin del historial de diálogos." },
+        fr = { "Dialogue précédent dans l’historique", "Dialogue suivant dans l’historique", "Virgule (,)", "Point (.)", "Aucun dialogue dans l’historique.", "Début de l’historique des dialogues.", "Fin de l’historique des dialogues." },
+        tr = { "Geçmişteki önceki diyalog", "Geçmişteki sonraki diyalog", "Virgül (,)", "Nokta (.)", "Geçmişte diyalog yok.", "Diyalog geçmişinin başı.", "Diyalog geçmişinin sonu." },
+        de = { "Vorheriger Dialog im Verlauf", "Nächster Dialog im Verlauf", "Komma (,)", "Punkt (.)", "Keine Dialoge im Verlauf.", "Anfang des Dialogverlaufs.", "Ende des Dialogverlaufs." },
+        it = { "Dialogo precedente nella cronologia", "Dialogo successivo nella cronologia", "Virgola (,)", "Punto (.)", "Nessun dialogo nella cronologia.", "Inizio della cronologia dei dialoghi.", "Fine della cronologia dei dialoghi." },
+        pl = { "Poprzedni dialog w historii", "Następny dialog w historii", "Przecinek (,)", "Kropka (.)", "Brak dialogów w historii.", "Początek historii dialogów.", "Koniec historii dialogów." },
+        ru = { "Предыдущая реплика в истории", "Следующая реплика в истории", "Запятая (,)", "Точка (.)", "В истории нет реплик.", "Начало истории диалогов.", "Конец истории диалогов." },
+        ja = { "会話履歴の前の台詞", "会話履歴の次の台詞", "コンマ (,)", "ピリオド (.)", "会話履歴はありません。", "会話履歴の先頭です。", "会話履歴の末尾です。" },
+        ko = { "대화 기록의 이전 대사", "대화 기록의 다음 대사", "쉼표 (,)", "마침표 (.)", "대화 기록이 없습니다.", "대화 기록의 처음입니다.", "대화 기록의 끝입니다." },
+        th = { "บทสนทนาก่อนหน้าในประวัติ", "บทสนทนาถัดไปในประวัติ", "จุลภาค (,)", "จุด (.)", "ไม่มีบทสนทนาในประวัติ", "ต้นประวัติของบทสนทนา", "ท้ายประวัติของบทสนทนา" },
+        ["zh-CN"] = { "历史中的上一句对话", "历史中的下一句对话", "逗号 (,)", "句号 (.)", "没有对话记录。", "对话历史开头。", "对话历史末尾。" },
+        ["zh-TW"] = { "歷史中的上一句對話", "歷史中的下一句對話", "逗號 (,)", "句號 (.)", "沒有對話記錄。", "對話歷史開頭。", "對話歷史末尾。" },
+    }
+    for code, entries in pairs(historyTranslations) do
+        for index, value in ipairs(entries) do controlLocale[code][historyTexts[index]] = value end
+    end
     controlLocale["es-419"] = controlLocale.es
     local function phrase(pt, en)
         local locale = controlLocale[api.language()]
         return locale and locale[en] or api.phrase(pt, en)
+    end
+
+    local function keyLabel(key)
+        key = key:gsub("Comma$", function() return phrase("Vírgula (,)", "Comma (,)") end)
+        return (key:gsub("Period$", function() return phrase("Ponto (.)", "Period (.)") end))
+    end
+
+    function settings.historyMessage(boundary)
+        if boundary == "empty" then return phrase("Nenhuma fala no histórico.", "No dialogue in history.") end
+        if boundary == "start" then return phrase("Início do histórico de falas.", "Beginning of dialogue history.") end
+        return phrase("Fim do histórico de falas.", "End of dialogue history.")
+    end
+
+    function settings.historyHelp()
+        return keyLabel(bindings.historyPrevious) .. ": " .. phrase("Fala anterior no histórico", "Previous dialogue in history")
+            .. ". " .. keyLabel(bindings.historyNext) .. ": " .. phrase("Próxima fala no histórico", "Next dialogue in history")
     end
 
     function settings.bindings()
@@ -240,11 +287,11 @@ return function(api)
         setText(field(page.rows[2], "ValueText"), subtitles and phrase("Sim", "Yes") or phrase("Não", "No"))
         setText(field(page.rows[3], "NavText"), phrase("Verbosidade", "Verbosity"))
         setText(field(page.rows[3], "ValueText"), detailed and phrase("Detalhado", "Detailed") or phrase("Curto", "Short"))
-        setText(field(page.rows[4], "NavText"), phrase("Buscar por atualizações ao abrir o jogo", "Check for updates on startup"))
-        setText(field(page.rows[4], "ValueText"), checkOnStartup and phrase("Sim", "Yes") or phrase("Não", "No"))
-        setText(field(page.rows[5], "NavText"), phrase("Buscar atualizações", "Check for updates"))
-        setText(field(page.rows[5], "ValueText"), "")
-        setText(field(page.rows[6], "NavText"), phrase("Remapear controles", "Remap controls"))
+        setText(field(page.rows[4], "NavText"), phrase("Remapear controles", "Remap controls"))
+        setText(field(page.rows[4], "ValueText"), "")
+        setText(field(page.rows[5], "NavText"), phrase("Buscar por atualizações ao abrir o jogo", "Check for updates on startup"))
+        setText(field(page.rows[5], "ValueText"), checkOnStartup and phrase("Sim", "Yes") or phrase("Não", "No"))
+        setText(field(page.rows[6], "NavText"), phrase("Buscar atualizações", "Check for updates"))
         setText(field(page.rows[6], "ValueText"), "")
         setText(field(page.menu, "DescriptionText"),
             phrase("As opções são salvas ao alterar. Legendas controlam o texto e a leitura das falas.",
@@ -335,10 +382,10 @@ return function(api)
             end
         end
         page = { menu = menu, address = address, switcher = switcher, tabs = tabs, tab = tab,
-            rows = rows, index = count, clickBound = {}, actions = {} }
+            rows = rows, index = count, clickBound = {}, actions = {}, tick = 0 }
         local function bindRow(button, slot)
             local index = page.index + 1 + slot
-            return bindButton(page, button, index, function() activate(slot) end)
+            return bindButton(page, button, index, function() activate(slot, "native") end)
         end
         bindRow(field(tab, "SectionButton"), 0)
         for i, row in ipairs(rows) do
@@ -382,10 +429,18 @@ return function(api)
         end
     end
 
+    local function focusModRow(index)
+        local row = page.rows[index]
+        call(row, "SetFocus")
+        call(field(row, "NavButton"), "SetUserFocus", call(page.menu, "GetOwningPlayer"))
+    end
+
     local function switchToMod()
+        page.lastActivation = nil
         call(page.switcher, "SetActiveWidgetIndex", page.index)
         synchronize()
-        call(page.rows[1], "SetFocus")
+        page.firstFocusPending = true
+        focusModRow(1)
     end
 
     function settings.openTab(menu, index)
@@ -401,7 +456,7 @@ return function(api)
         local nextSubtitles, nextDetailed, nextStartup = subtitles, detailed, checkOnStartup
         if index == 2 then nextSubtitles = not subtitles end
         if index == 3 then nextDetailed = not detailed end
-        if index == 4 then nextStartup = not checkOnStartup end
+        if index == 5 then nextStartup = not checkOnStartup end
         local config = io.open(path, "w")
         local saved
         if config then
@@ -422,37 +477,17 @@ return function(api)
         displayValues()
     end
 
-    local function launchUpdater(arguments)
-        local updater = api.directory .. "\\..\\Update.ps1"
-        local script = io.open(updater, "rb")
-        if not script or updater:find('[%%!"%c]') then
-            if script then script:close() end
-            api.send("review", phrase("O atualizador está indisponível. Execute o instalador do Pukey Access.",
-                "The updater is unavailable. Run the Pukey Access installer."))
-            return false
-        end
-        script:close()
-        local launched = os.execute('start "" /b powershell.exe -NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "'
-            .. updater .. '" -InGame -Language ' .. api.language() .. arguments)
-        if not launched then
-            api.send("review", phrase("Não foi possível iniciar o atualizador.", "Could not start the updater."))
-        end
-        return launched == true or launched == 0
-    end
-
     local function checkForUpdates(startup)
         if check or approvedUpdate or (modal and modal.kind == "update") then
             if not startup then api.send("review", phrase("Já há uma busca de atualizações em andamento.", "An update check is already in progress.")) end
             return
         end
-        local directory = os.getenv("LOCALAPPDATA") or api.directory
+        local directory = os.getenv("LOCALAPPDATA")
+        if not directory then return end
         checkCounter = checkCounter + 1
-        local path = directory .. "\\PukeyAccess-check-" .. os.time() .. "-" .. math.random(100000, 999999) .. "-" .. checkCounter .. ".txt"
-        if path:find('[%%!"%c]') then return end
+        local filename = "PukeyAccess-check-" .. os.time() .. "-" .. math.random(100000, 999999) .. "-" .. checkCounter .. ".txt"
         if not startup then api.send("review", phrase("Buscando atualizações.", "Checking for updates.")) end
-        if launchUpdater(' -CheckResultPath "' .. path .. '"') then
-            check = { path = path, started = os.time(), startup = startup }
-        end
+        check = { path = directory .. "\\" .. filename, filename = filename, started = os.time(), startup = startup }
     end
 
     function settings.startStartupCheck()
@@ -465,7 +500,7 @@ return function(api)
         if modal ~= target then return end
         modal = nil
         if page and (target.kind == "language" or target.kind == "controls") then
-            page.restoreRow = target.kind == "language" and 1 or 6
+            page.restoreRow = target.kind == "language" and 1 or 4
         end
         if call(target.menu, "IsInViewport") then call(target.menu, "ReturnToParent", false, 0) end
     end
@@ -496,7 +531,7 @@ return function(api)
                 call(row, "SetChoiceSelected", index == language)
             elseif controls[index] then
                 local control = controls[index]
-                label = phrase(control[3], control[4]) .. ": " .. bindings[control[1]]
+                label = phrase(control[3], control[4]) .. ": " .. keyLabel(bindings[control[1]])
                 if target.capture == index then
                     label = phrase(control[3], control[4]) .. ": " .. phrase("Pressione uma nova tecla", "Press a new key")
                 end
@@ -558,7 +593,7 @@ return function(api)
             target.capture = nil
             refreshList(target)
             call(target.rows[index], "SetFocus")
-            target.pendingSpeech = { phrase("Controle alterado para %s.", "Control changed to %s."):format(key) }
+            target.pendingSpeech = { phrase("Controle alterado para %s.", "Control changed to %s."):format(keyLabel(key)) }
         end
         return true
     end
@@ -566,7 +601,7 @@ return function(api)
     function settings.shortcutsHelp()
         local items = {}
         for _, control in ipairs(controls) do
-            items[#items + 1] = bindings[control[1]] .. ": " .. phrase(control[3], control[4])
+            items[#items + 1] = keyLabel(bindings[control[1]]) .. ": " .. phrase(control[3], control[4])
         end
         return table.concat(items, ". ")
     end
@@ -655,7 +690,7 @@ return function(api)
     local function acceptUpdate(target, answer, native)
         if modal ~= target then return end
         if native then modal = nil else closeModal(target) end
-        if answer and target.version then approvedUpdate = target.version end
+        if answer and target.version then approvedUpdate, approvedAt = target.version, os.time() end
     end
 
     local function releaseNotePages(body)
@@ -789,13 +824,24 @@ return function(api)
 
     local function updateCheck(menu)
         if approvedUpdate then
-            local version = approvedUpdate
-            approvedUpdate = nil
-            api.send("review", phrase("Baixando a atualização. O jogo será reiniciado após a verificação.",
-                "Downloading the update. The game will restart after verification."))
-            launchUpdater(" -ApprovedVersion " .. version)
+            if api.send("update-install", api.language() .. "\t" .. approvedUpdate) then
+                approvedUpdate, approvedAt = nil, nil
+                api.send("review", phrase("Baixando a atualização. O jogo será reiniciado após a verificação.",
+                    "Downloading the update. The game will restart after verification."))
+            elseif os.time() - approvedAt >= 10 then
+                approvedUpdate, approvedAt = nil, nil
+                api.send("review", phrase("Não foi possível iniciar o atualizador.", "Could not start the updater."))
+            end
         end
         if not check then return end
+        if not check.launched and not check.state then
+            if api.send("update-check", api.language() .. "\t" .. check.filename) then
+                check.launched = true
+                check.started = os.time()
+            elseif os.time() - check.started >= 10 then
+                check.state = "error"
+            end
+        end
         if not check.state then
             local file = io.open(check.path, "r")
             if file then
@@ -850,14 +896,23 @@ return function(api)
         end
     end
 
-    activate = function(slot)
+    activate = function(slot, source)
+        if modal then return end
         if slot == 0 then
             switchToMod()
         elseif selected() then
-            call(page.rows[slot], "SetFocus")
+            -- Native button clicks and the mod's keyboard callback may arrive in
+            -- either order for a single Enter. Consume the other callback once.
+            local last = page.lastActivation
+            if source and last and last.slot == slot and last.source ~= source and page.tick - last.tick <= 1 then
+                page.lastActivation = nil
+                return
+            end
+            page.lastActivation = { slot = slot, source = source, tick = page.tick }
+            focusModRow(slot)
             if slot == 1 then openList("language")
-            elseif slot == 5 then checkForUpdates(false)
-            elseif slot == 6 then openList("controls")
+            elseif slot == 4 then openList("controls")
+            elseif slot == 6 then checkForUpdates(false)
             else change(slot) end
         end
     end
@@ -866,7 +921,9 @@ return function(api)
         if not belongs(menu) or not selected() then return end
         local focus = call(field(menu, "CurrentComponent"), "GetAddress")
         for i, row in ipairs(page.rows) do
-            if focus == call(row, "GetAddress") then return i end
+            local button = field(row, "NavButton")
+            if (focus and (focus == call(row, "GetAddress") or focus == call(button, "GetAddress")))
+                or call(button, "HasAnyUserFocus") == true then return i end
         end
     end
 
@@ -874,7 +931,7 @@ return function(api)
         if modal and modal.address == call(menu, "GetAddress") then return false end
         local row = focusedRow(menu)
         if row then
-            if row >= 2 and row <= 4 then change(row) end
+            if row == 2 or row == 3 or row == 5 then change(row) end
             return true
         end
         return false
@@ -899,8 +956,16 @@ return function(api)
             return true
         end
         local row = focusedRow(menu)
+        if not row and belongs(menu) and selected() and page.firstFocusPending then
+            page.firstFocusPending = nil
+            activate(1, "keyboard")
+            return true
+        end
         if not row then return false end
-        if not page.clickBound[row] then activate(row) end
+        -- When the button has focus, the game's own OnClicked is authoritative.
+        -- The fallback is only for a tab whose initial focus has not settled yet.
+        -- This also prevents Enter on a closing dialog from activating its opener.
+        if not page.clickBound[row] or page.firstFocusPending then activate(row, "keyboard") end
         return true
     end
 
@@ -923,14 +988,27 @@ return function(api)
         updateCheck(menu)
         settings.ensure(menu)
         if belongs(menu) then
+            page.tick = page.tick + 1
             if page.restoreRow then
                 local row = page.restoreRow
                 page.restoreRow = nil
                 switchToMod()
-                call(page.rows[row], "SetFocus")
+                focusModRow(row)
             end
             synchronize()
-            if selected() then displayValues() end
+            if selected() then
+                displayValues()
+                if page.firstFocusPending then
+                    -- Native tab selection can finish after SetActiveWidgetIndex and
+                    -- replace the initial focus. Restore the first row after layout.
+                    local row = focusedRow(menu) or 1
+                    local button = field(page.rows[row], "NavButton")
+                    if call(button, "HasAnyUserFocus") ~= true then focusModRow(row) end
+                    if call(button, "HasAnyUserFocus") == true then page.firstFocusPending = nil end
+                end
+            else
+                page.firstFocusPending = nil
+            end
         end
         if not subtitles then
             local current = {}

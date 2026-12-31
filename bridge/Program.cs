@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 internal static class Program
@@ -37,6 +38,10 @@ internal static class Program
 
             bool trace = Array.IndexOf(args, "--trace") >= 0;
             bool followGame = Array.IndexOf(args, "--follow-game") >= 0;
+#if WINDOWLESS
+            // The game launches the windowless executable directly, without a console.
+            followGame = true;
+#endif
             foreach (string arg in args)
             {
                 if (arg != "--trace" && arg != "--follow-game")
@@ -137,9 +142,15 @@ internal static class Program
     private static void Handle(string packet, bool trace)
     {
         int separator = packet.IndexOf('\t');
-        if (separator < 0 || !GameHasFocus()) return;
+        if (separator < 0) return;
         string kind = packet.Substring(0, separator);
         string message = packet.Substring(separator + 1);
+        if (kind == "update-check" || kind == "update-install")
+        {
+            if (GameIsRunning()) LaunchUpdater(kind, message, trace);
+            return;
+        }
+        if (!GameHasFocus()) return;
         if (kind == "earcon")
         {
             PlayCue(message, trace);
@@ -170,6 +181,62 @@ internal static class Program
         uint status = Speak(message, cancel);
         if (status == 0) lastSpeech = Stopwatch.StartNew();
         else if (trace) Console.WriteLine("NVDA: " + status);
+    }
+
+    private static void LaunchUpdater(string kind, string payload, bool trace)
+    {
+        string[] parts = payload.Split('\t');
+        if (parts.Length != 2 || !Regex.IsMatch(parts[0], @"\A(?:pt|en|es|es-419|fr|tr|de|it|pl|ru|ja|ko|th|zh-CN|zh-TW)\z")) return;
+        bool check = kind == "update-check";
+        string result = null;
+        string argument;
+        if (check)
+        {
+            if (!Regex.IsMatch(parts[1], @"\APukeyAccess-check-[0-9]+-[0-9]+-[0-9]+\.txt\z")) return;
+            result = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), parts[1]);
+            argument = "-CheckResultPath \"" + result + "\"";
+        }
+        else
+        {
+            if (!Regex.IsMatch(parts[1], @"\A[0-9]+\.[0-9]+\.[0-9]+\z")) return;
+            argument = "-ApprovedVersion " + parts[1];
+        }
+
+        string directory = AppDomain.CurrentDomain.BaseDirectory;
+        string script = Path.Combine(directory, "Update.ps1");
+        try
+        {
+            if (!File.Exists(script)) throw new FileNotFoundException("Update.ps1 not found.", script);
+            var start = new ProcessStartInfo
+            {
+                FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                Arguments = "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" + script
+                    + "\" -InGame -Language " + parts[0] + " " + argument,
+                WorkingDirectory = directory,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            using (Process process = Process.Start(start))
+            {
+                if (process == null) throw new InvalidOperationException("Updater did not start.");
+                if (trace) Console.WriteLine(kind + " started: " + process.Id);
+            }
+        }
+        catch (Exception error)
+        {
+            if (trace) Console.Error.WriteLine(error.Message);
+            if (result != null)
+            {
+                try { File.WriteAllText(result, "error\t", Utf8); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            else if (GameHasFocus())
+            {
+                Speak(parts[0] == "pt" ? "Não foi possível iniciar o atualizador." : "Could not start the updater.", false);
+            }
+        }
     }
 
     private static void PlayCue(string payload, bool trace)

@@ -23,9 +23,9 @@ Use **Tab** and **Shift+Tab** to move between settings tabs. The **Pukey Access*
 - **Mod language** — all 15 languages supported by the game, including both Chinese and both Spanish variants. Press **Enter** to open the scrolling list, then use Up and Down to choose a language or follow the game language.
 - **Subtitles** — enable or disable dialogue subtitles and their NVDA announcements.
 - **Verbosity** — Short or Detailed. Full card descriptions are available in both modes.
+- **Remap controls** — open the list of mod shortcuts, confirm an action and press a new key or key combination. Changes take effect immediately and are saved. Press Escape to cancel capture or choose **Reset to defaults** to restore all shortcuts.
 - **Check for updates on startup** — enabled by default.
 - **Check for updates** — manually check for new releases.
-- **Remap controls** — open the list of mod shortcuts, confirm an action and press a new key or key combination. Changes take effect immediately and are saved. Press Escape to cancel capture or choose **Reset to defaults** to restore all shortcuts.
 
 When an update is available, choose **What's new?** to read its release notes, **Yes** to install it and restart the game, or **No** to continue. Save your progress before confirming.
 
@@ -55,12 +55,8 @@ When an update is available, choose **What's new?** to read its release notes, *
 | **Right** | Turn the camera right during exploration. |
 | **J** | Turn the camera left. |
 | **L** | Turn the camera right. |
-| **Ctrl+Shift+F6** | Repeat focus or start screen review. |
-| **Ctrl+Shift+F7** | Read the previous text. |
-| **Ctrl+Shift+F8** | Read the next text. |
-| **Ctrl+Shift+F9** | Refresh screen review. |
-| **Ctrl+Shift+F10** | Repeat the last hint or dialogue. |
-| **Ctrl+Shift+F12** | Stop speech. |
+| **,** (comma) | Read the previous line in the dialogue history. |
+| **.** (period) | Read the next line in the dialogue history. |
 
 During duels, use the arrows and Enter to select cards, glasses and targets. NVDA announces card effects, required intoxication and availability.
 

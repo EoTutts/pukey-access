@@ -237,8 +237,8 @@ return function(api)
         local label = uiLabel(control, menu) or cardLabel(control)
         if label then return label end
         if isClass(menu, "BCS_HandCardsWidget") and api.name(control):lower():find("card", 1, true) then
-            return phrase("Carta em foco. Use a revisão de texto para consultar a descrição.",
-                "Focused card. Use screen text review to read its description.")
+            local details = api.read(field(menu, "Dialogue"))
+            return details ~= "" and details or phrase("Carta em foco", "Focused card")
         end
         return ""
     end
