@@ -3,8 +3,82 @@ return function(api)
     local settings = {}
     local name = "Pukey Access"
     local languages = { "game", "pt", "en", "es", "es-419", "fr", "tr", "de", "it", "pl", "ru", "ja", "ko", "th", "zh-CN", "zh-TW" }
-    local pageSize = 8
     local path = (os.getenv("LOCALAPPDATA") or api.directory) .. "/PukeyAccess.ini"
+    local bindingsPath = (os.getenv("LOCALAPPDATA") or api.directory) .. "/PukeyAccess-keys.ini"
+    local controls = {
+        { "help", "F1", "Ajuda contextual", "Contextual help" },
+        { "repeat", "F2", "Repetir ação", "Repeat action" },
+        { "status", "T", "Ler turno e placar", "Read turn and score" },
+        { "hand", "M", "Abrir status ou mão", "Open status or hand" },
+        { "drinks", "B", "Ler bebidas", "Read drinks" },
+        { "coins", "C", "Ler moedas", "Read coins" },
+        { "previous", "U", "Objeto anterior", "Previous object" },
+        { "next", "I", "Próximo objeto", "Next object" },
+        { "navigate", "P", "Autonavegação", "Auto-navigation" },
+        { "face", "F5", "Mirar no alvo", "Face target" },
+        { "interact", "E", "Interagir com alvo", "Interact with target" },
+        { "left", "J", "Girar câmera à esquerda", "Turn camera left" },
+        { "right", "L", "Girar câmera à direita", "Turn camera right" },
+        { "focus", "Ctrl+Shift+F6", "Repetir foco", "Repeat focus" },
+        { "reviewPrevious", "Ctrl+Shift+F7", "Texto anterior", "Previous text" },
+        { "reviewNext", "Ctrl+Shift+F8", "Próximo texto", "Next text" },
+        { "reviewRefresh", "Ctrl+Shift+F9", "Atualizar revisão", "Refresh review" },
+        { "dialogue", "Ctrl+Shift+F10", "Repetir última fala", "Repeat last dialogue" },
+        { "stop", "Ctrl+Shift+F12", "Parar leitura", "Stop speech" },
+        { "nextTab", "Tab", "Próxima aba", "Next settings tab" },
+        { "previousTab", "Shift+Tab", "Aba anterior", "Previous settings tab" },
+        { "sliderUp", "Page Up", "Aumentar valor", "Increase slider value" },
+        { "sliderDown", "Page Down", "Diminuir valor", "Decrease slider value" },
+    }
+    local keyValues, keyOrder = {}, {}
+    local function addKey(label, value)
+        keyValues[label] = value
+        keyOrder[#keyOrder + 1] = label
+    end
+    for value = 65, 90 do addKey(string.char(value), value) end
+    for value = 48, 57 do addKey(string.char(value), value) end
+    for index = 1, 12 do addKey("F" .. index, 111 + index) end
+    for index = 0, 9 do addKey("Num" .. index, 96 + index) end
+    addKey("Comma", 188)
+    addKey("Period", 190)
+    addKey("Minus", 189)
+    addKey("Plus", 187)
+    addKey("Slash", 191)
+    addKey("Semicolon", 186)
+    addKey("Quote", 222)
+    addKey("Backslash", 220)
+    addKey("Left bracket", 219)
+    addKey("Right bracket", 221)
+    addKey("Tab", 9)
+    addKey("Page Up", 33)
+    addKey("Page Down", 34)
+    local modifiers = { { "", {} }, { "Ctrl+", { ModifierKey.CONTROL } },
+        { "Shift+", { ModifierKey.SHIFT } }, { "Ctrl+Shift+", { ModifierKey.CONTROL, ModifierKey.SHIFT } },
+        { "Alt+", { ModifierKey.ALT } } }
+    local bindings, allowed = {}, {}
+    for _, modifier in ipairs(modifiers) do
+        for _, key in ipairs(keyOrder) do
+            local shortcut = modifier[1] .. key
+            if shortcut ~= "Alt+F4" and shortcut ~= "Alt+Tab" then allowed[shortcut] = true end
+        end
+    end
+    for _, control in ipairs(controls) do bindings[control[1]] = control[2] end
+    local savedBindings = io.open(bindingsPath, "r")
+    if savedBindings then
+        local loaded = {}
+        for line in savedBindings:lines() do
+            local id, key = line:match("^([%w]+)=(.+)%s*$")
+            if bindings[id] and allowed[key] then loaded[id] = key end
+        end
+        savedBindings:close()
+        local seen, validConfig = {}, true
+        for _, control in ipairs(controls) do
+            local key = loaded[control[1]] or control[2]
+            if seen[key] then validConfig = false end
+            seen[key] = true
+        end
+        if validConfig then for id, key in pairs(loaded) do bindings[id] = key end end
+    end
     local language, subtitles, detailed, checkOnStartup = 1, true, false, true
     local page, attempted
     local hiddenCaptions = {}
@@ -31,7 +105,89 @@ return function(api)
         file:close()
     end
 
-    local phrase = api.phrase
+    local controlTexts = {
+        "Contextual help", "Repeat action", "Read turn and score", "Open status or hand", "Read drinks", "Read coins",
+        "Previous object", "Next object", "Auto-navigation", "Face target", "Interact with target", "Turn camera left", "Turn camera right",
+        "Repeat focus", "Previous text", "Next text", "Refresh review", "Repeat last dialogue", "Stop speech", "Remap controls",
+        "Reset to defaults", "Press a new key", "Press a new key. Escape cancels.", "Controls reset to defaults.", "Remapping canceled.",
+        "Reserved key. Choose another key.", "That key is already in use. Choose another.", "Control changed to %s.",
+    }
+    local controlTranslations = {
+        es = "Ayuda contextual|Repetir acción|Leer turno y marcador|Abrir estado o mano|Leer bebidas|Leer monedas|Objeto anterior|Objeto siguiente|Navegación automática|Mirar al objetivo|Interactuar con el objetivo|Girar cámara a la izquierda|Girar cámara a la derecha|Repetir foco|Texto anterior|Texto siguiente|Actualizar revisión|Repetir último diálogo|Detener lectura|Reasignar controles|Restablecer valores predeterminados|Pulsa una nueva tecla|Pulsa una nueva tecla. Escape cancela.|Controles restablecidos.|Reasignación cancelada.|Tecla reservada. Elige otra.|Esa tecla ya está en uso. Elige otra.|Control cambiado a %s.",
+        fr = "Aide contextuelle|Répéter l’action|Lire le tour et le score|Ouvrir le statut ou la main|Lire les boissons|Lire les pièces|Objet précédent|Objet suivant|Navigation automatique|Faire face à la cible|Interagir avec la cible|Tourner la caméra à gauche|Tourner la caméra à droite|Répéter le focus|Texte précédent|Texte suivant|Actualiser la revue|Répéter le dernier dialogue|Arrêter la lecture|Réattribuer les commandes|Rétablir les commandes par défaut|Appuyez sur une nouvelle touche|Appuyez sur une nouvelle touche. Échap annule.|Commandes réinitialisées.|Réattribution annulée.|Touche réservée. Choisissez-en une autre.|Cette touche est déjà utilisée. Choisissez-en une autre.|Commande modifiée en %s.",
+        tr = "Bağlamsal yardım|Eylemi tekrarla|Turu ve skoru oku|Durumu veya eli aç|İçecekleri oku|Jetonları oku|Önceki nesne|Sonraki nesne|Otomatik gezinme|Hedefe dön|Hedefle etkileşime gir|Kamerayı sola çevir|Kamerayı sağa çevir|Odağı tekrarla|Önceki metin|Sonraki metin|İncelemeyi yenile|Son diyaloğu tekrarla|Okumayı durdur|Tuşları yeniden ata|Varsayılanları geri yükle|Yeni bir tuşa basın|Yeni bir tuşa basın. Escape iptal eder.|Tuşlar varsayılana sıfırlandı.|Yeniden atama iptal edildi.|Ayrılmış tuş. Başka bir tuş seçin.|Bu tuş zaten kullanımda. Başka bir tuş seçin.|Tuş %s olarak değiştirildi.",
+        de = "Kontexthilfe|Aktion wiederholen|Zug und Punktestand lesen|Status oder Hand öffnen|Getränke lesen|Münzen lesen|Vorheriges Objekt|Nächstes Objekt|Automatische Navigation|Zum Ziel ausrichten|Mit Ziel interagieren|Kamera nach links drehen|Kamera nach rechts drehen|Fokus wiederholen|Vorheriger Text|Nächster Text|Textüberprüfung aktualisieren|Letzten Dialog wiederholen|Sprachausgabe stoppen|Steuerung neu belegen|Standard wiederherstellen|Neue Taste drücken|Neue Taste drücken. Escape bricht ab.|Standardbelegung wiederhergestellt.|Neubelegung abgebrochen.|Reservierte Taste. Andere Taste wählen.|Diese Taste wird bereits verwendet. Andere Taste wählen.|Taste geändert auf %s.",
+        it = "Aiuto contestuale|Ripeti azione|Leggi turno e punteggio|Apri stato o mano|Leggi bevande|Leggi monete|Oggetto precedente|Oggetto successivo|Navigazione automatica|Guarda il bersaglio|Interagisci con il bersaglio|Ruota visuale a sinistra|Ruota visuale a destra|Ripeti focus|Testo precedente|Testo successivo|Aggiorna revisione|Ripeti ultimo dialogo|Interrompi lettura|Riassegna comandi|Ripristina impostazioni predefinite|Premi un nuovo tasto|Premi un nuovo tasto. Escape annulla.|Comandi ripristinati.|Riassegnazione annullata.|Tasto riservato. Scegline un altro.|Tasto già in uso. Scegline un altro.|Comando modificato in %s.",
+        pl = "Pomoc kontekstowa|Powtórz akcję|Odczytaj turę i wynik|Otwórz stan lub rękę|Odczytaj napoje|Odczytaj monety|Poprzedni obiekt|Następny obiekt|Automatyczna nawigacja|Skieruj się na cel|Interakcja z celem|Obróć kamerę w lewo|Obróć kamerę w prawo|Powtórz fokus|Poprzedni tekst|Następny tekst|Odśwież przegląd|Powtórz ostatni dialog|Zatrzymaj mowę|Zmień klawisze sterowania|Przywróć domyślne|Naciśnij nowy klawisz|Naciśnij nowy klawisz. Escape anuluje.|Przywrócono domyślne sterowanie.|Anulowano zmianę.|Klawisz zarezerwowany. Wybierz inny.|Ten klawisz jest już używany. Wybierz inny.|Zmieniono klawisz na %s.",
+        ru = "Контекстная помощь|Повтор действия|Прочитать ход и счёт|Открыть статус или руку|Прочитать напитки|Прочитать монеты|Предыдущий объект|Следующий объект|Автонавигация|Повернуться к цели|Взаимодействовать с целью|Повернуть камеру влево|Повернуть камеру вправо|Повторить фокус|Предыдущий текст|Следующий текст|Обновить просмотр|Повторить последний диалог|Остановить речь|Переназначить управление|Восстановить по умолчанию|Нажмите новую клавишу|Нажмите новую клавишу. Escape отменяет.|Управление сброшено.|Переназначение отменено.|Зарезервированная клавиша. Выберите другую.|Клавиша уже используется. Выберите другую.|Клавиша изменена на %s.",
+        ja = "状況別ヘルプ|操作を繰り返す|ターンとスコアを読む|状態または手札を開く|飲み物を読む|コインを読む|前の対象|次の対象|自動移動|対象を向く|対象を調べる|カメラを左に回す|カメラを右に回す|フォーカスを繰り返す|前のテキスト|次のテキスト|レビューを更新|最後の会話を繰り返す|読み上げを停止|キー割り当てを変更|初期設定に戻す|新しいキーを押してください|新しいキーを押してください。Escape でキャンセル。|キー設定を初期化しました。|変更をキャンセルしました。|予約済みのキーです。別のキーを選んでください。|このキーは使用中です。別のキーを選んでください。|キーを %s に変更しました。",
+        ko = "상황별 도움말|행동 반복|턴과 점수 읽기|상태 또는 손패 열기|음료 읽기|코인 읽기|이전 물체|다음 물체|자동 이동|대상 바라보기|대상과 상호작용|카메라 왼쪽 회전|카메라 오른쪽 회전|포커스 반복|이전 텍스트|다음 텍스트|텍스트 검토 새로고침|마지막 대화 반복|음성 중지|조작 키 변경|기본값 복원|새 키를 누르세요|새 키를 누르세요. Escape로 취소합니다.|조작 키가 초기화되었습니다.|키 변경을 취소했습니다.|예약된 키입니다. 다른 키를 선택하세요.|이미 사용 중인 키입니다. 다른 키를 선택하세요.|조작 키가 %s로 변경되었습니다.",
+        th = "ความช่วยเหลือตามบริบท|ทำซ้ำการกระทำ|อ่านเทิร์นและคะแนน|เปิดสถานะหรือไพ่ในมือ|อ่านเครื่องดื่ม|อ่านเหรียญ|วัตถุก่อนหน้า|วัตถุถัดไป|นำทางอัตโนมัติ|หันหน้าไปยังเป้าหมาย|โต้ตอบกับเป้าหมาย|หมุนกล้องไปทางซ้าย|หมุนกล้องไปทางขวา|อ่านจุดโฟกัสซ้ำ|ข้อความก่อนหน้า|ข้อความถัดไป|รีเฟรชการทบทวน|อ่านบทสนทนาล่าสุดซ้ำ|หยุดการอ่าน|เปลี่ยนปุ่มควบคุม|คืนค่าเริ่มต้น|กดปุ่มใหม่|กดปุ่มใหม่ กด Escape เพื่อยกเลิก|คืนค่าปุ่มควบคุมแล้ว|ยกเลิกการเปลี่ยนปุ่มแล้ว|ปุ่มสงวนไว้ เลือกปุ่มอื่น|ปุ่มนี้ถูกใช้อยู่ เลือกปุ่มอื่น|เปลี่ยนปุ่มเป็น %s แล้ว",
+        ["zh-CN"] = "上下文帮助|重复当前操作|朗读回合和比分|打开状态或手牌|朗读酒水|朗读金币|上一个物体|下一个物体|自动导航|朝向目标|与目标互动|向左旋转视角|向右旋转视角|重复焦点|上一段文字|下一段文字|刷新文字浏览|重复最后一段对话|停止朗读|重新映射按键|恢复默认设置|按下新按键|按下新按键。Escape 取消。|已恢复默认按键。|已取消重新映射。|保留按键，请选择其他按键。|该按键已被使用，请选择其他按键。|按键已更改为 %s。",
+        ["zh-TW"] = "情境說明|重複目前操作|朗讀回合和比分|開啟狀態或手牌|朗讀酒水|朗讀金幣|上一個物件|下一個物件|自動導航|朝向目標|與目標互動|向左旋轉視角|向右旋轉視角|重複焦點|上一段文字|下一段文字|重新整理文字瀏覽|重複最後一段對話|停止朗讀|重新設定按鍵|恢復預設值|按下新按鍵|按下新按鍵。Escape 取消。|已恢復預設按鍵。|已取消重新設定。|保留按鍵，請選擇其他按鍵。|該按鍵已被使用，請選擇其他按鍵。|按鍵已變更為 %s。",
+    }
+    local controlLocale = {}
+    for code, translations in pairs(controlTranslations) do
+        local entries, index = {}, 1
+        for entry in translations:gmatch("[^|]+") do entries[controlTexts[index]] = entry; index = index + 1 end
+        controlLocale[code] = entries
+    end
+    local extraControlTexts = { "Next settings tab", "Previous settings tab", "Increase slider value", "Decrease slider value", "Menu navigation help" }
+    local extraControlTranslations = {
+        es = { "Siguiente pestaña", "Pestaña anterior", "Aumentar valor", "Disminuir valor", "Usa las flechas y Enter en los menús. Escape vuelve atrás. Durante la exploración, arriba y abajo permiten caminar; izquierda y derecha giran la cámara." },
+        fr = { "Onglet suivant", "Onglet précédent", "Augmenter la valeur", "Diminuer la valeur", "Utilisez les flèches et Entrée dans les menus. Échap revient en arrière. En exploration, haut et bas permettent de marcher, gauche et droite tournent la caméra." },
+        tr = { "Sonraki sekme", "Önceki sekme", "Değeri artır", "Değeri azalt", "Menülerde okları ve Enter tuşunu kullanın. Escape geri döner. Keşifte yukarı ve aşağı yürür, sol ve sağ kamerayı çevirir." },
+        de = { "Nächste Registerkarte", "Vorherige Registerkarte", "Wert erhöhen", "Wert verringern", "Verwende in Menüs die Pfeiltasten und Enter. Escape geht zurück. Beim Erkunden bewegen dich Hoch und Runter, Links und Rechts drehen die Kamera." },
+        it = { "Scheda successiva", "Scheda precedente", "Aumenta valore", "Diminuisci valore", "Nei menu usa le frecce e Invio. Escape torna indietro. In esplorazione, su e giù fanno camminare, sinistra e destra ruotano la visuale." },
+        pl = { "Następna karta", "Poprzednia karta", "Zwiększ wartość", "Zmniejsz wartość", "W menu używaj strzałek i Enter. Escape wraca. Podczas eksploracji góra i dół pozwalają chodzić, lewo i prawo obracają kamerę." },
+        ru = { "Следующая вкладка", "Предыдущая вкладка", "Увеличить значение", "Уменьшить значение", "В меню используйте стрелки и Enter. Escape возвращает назад. При исследовании вверх и вниз перемещают персонажа, влево и вправо поворачивают камеру." },
+        ja = { "次のタブ", "前のタブ", "値を増やす", "値を減らす", "メニューでは矢印キーと Enter を使います。Escape で戻ります。探索中は上下キーで移動し、左右キーで視点を回転します。" },
+        ko = { "다음 탭", "이전 탭", "값 늘리기", "값 줄이기", "메뉴에서는 화살표와 Enter를 사용하세요. Escape는 돌아갑니다. 탐색 중 위아래 화살표로 걷고 좌우 화살표로 카메라를 돌립니다." },
+        th = { "แท็บถัดไป", "แท็บก่อนหน้า", "เพิ่มค่า", "ลดค่า", "ใช้ลูกศรและ Enter ในเมนู กด Escape เพื่อย้อนกลับ เมื่อสำรวจใช้ขึ้นลงเพื่อเดินและซ้ายขวาเพื่อหมุนกล้อง" },
+        ["zh-CN"] = { "下一标签页", "上一标签页", "增加参数值", "减少参数值", "在菜单中使用方向键和 Enter。Escape 返回。探索时，上下方向键移动，左右方向键旋转视角。" },
+        ["zh-TW"] = { "下一分頁", "上一分頁", "增加數值", "減少數值", "在選單中使用方向鍵和 Enter。Escape 返回。探索時，上下方向鍵移動，左右方向鍵旋轉視角。" },
+    }
+    for code, entries in pairs(extraControlTranslations) do
+        for index, value in ipairs(entries) do controlLocale[code][extraControlTexts[index]] = value end
+    end
+    controlLocale["es-419"] = controlLocale.es
+    local function phrase(pt, en)
+        local locale = controlLocale[api.language()]
+        return locale and locale[en] or api.phrase(pt, en)
+    end
+
+    function settings.bindings()
+        return bindings, controls, keyValues, keyOrder, modifiers, allowed
+    end
+
+    function settings.keyHints(message)
+        -- Replace tokens in one pass so swapping shortcuts cannot replace a new key twice.
+        local replacements = {}
+        for _, control in ipairs(controls) do
+            local default = control[2]:match("[^+]+$")
+            if not control[2]:find("+", 1, true) and bindings[control[1]] ~= control[2] then
+                replacements[default] = bindings[control[1]]
+            end
+        end
+        return (message:gsub("%f[%w][A-Z][0-9]*%f[^%w]", function(key) return replacements[key] or key end))
+    end
+
+    local function saveBindings(nextBindings)
+        local config = io.open(bindingsPath, "w")
+        local saved = config ~= nil
+        if config then
+            for _, control in ipairs(controls) do
+                if not config:write(control[1], "=", nextBindings[control[1]], "\n") then saved = false end
+            end
+            if not config:close() then saved = false end
+        end
+        if not saved then
+            api.send("review", phrase("Não foi possível salvar as preferências do mod.", "Could not save mod preferences."))
+            return false
+        end
+        bindings = nextBindings
+        return true
+    end
 
     function settings.language()
         return languages[language]
@@ -88,6 +244,8 @@ return function(api)
         setText(field(page.rows[4], "ValueText"), checkOnStartup and phrase("Sim", "Yes") or phrase("Não", "No"))
         setText(field(page.rows[5], "NavText"), phrase("Buscar atualizações", "Check for updates"))
         setText(field(page.rows[5], "ValueText"), "")
+        setText(field(page.rows[6], "NavText"), phrase("Remapear controles", "Remap controls"))
+        setText(field(page.rows[6], "ValueText"), "")
         setText(field(page.menu, "DescriptionText"),
             phrase("As opções são salvas ao alterar. Legendas controlam o texto e a leitura das falas.",
                 "Changes are saved immediately. Subtitles control dialogue text and screen reader speech."))
@@ -137,7 +295,7 @@ return function(api)
         local tab = call(library, "Create", menu, call(firstTab, "GetClass"), player)
         local rowClass = call(rowTemplate, "GetClass")
         local rows = {}
-        for i = 1, 5 do
+        for i = 1, 6 do
             rows[i] = call(library, "Create", menu, rowClass, player)
             if not valid(rows[i]) then
                 api.log("Could not create a native Pukey Access settings row.")
@@ -316,75 +474,181 @@ return function(api)
         if page and selected() then call(page.rows[1], "SetFocus") end
     end
 
-    local function languagePage(target, pageNumber)
-        target.page = pageNumber
-        target.options = {}
-        local first = (pageNumber - 1) * pageSize + 1
-        local last = math.min(first + pageSize - 1, #languages)
-        for index = first, last do target.options[#target.options + 1] = index end
-        if pageNumber > 1 then target.options[#target.options + 1] = "previous" end
-        if last < #languages then target.options[#target.options + 1] = "next" end
-        target.initialFocus = true
+    local function focusedListRow(target)
+        local address = call(field(target.menu, "CurrentComponent"), "GetAddress")
+        for index, row in ipairs(target.rows) do
+            if call(row, "HasAnyUserFocus") or call(field(row, "NavButton"), "HasAnyUserFocus") then return index end
+        end
+        for index, row in ipairs(target.rows) do
+            if address and address == call(row, "GetAddress") then return index end
+        end
     end
 
-    local function chooseLanguageRow(target, row)
-        if modal ~= target then return end
-        local option = target.options[row]
-        if option == "next" then languagePage(target, target.page + 1)
-        elseif option == "previous" then languagePage(target, target.page - 1)
-        elseif type(option) == "number" then selectLanguage(target, option) end
+    local function refreshList(target)
+        local names = target.kind == "language" and languageNames()
+        for index, row in ipairs(target.rows) do
+            local label
+            if names then
+                label = names[index]
+                call(row, "SetChoiceSelected", index == language)
+            elseif controls[index] then
+                local control = controls[index]
+                label = phrase(control[3], control[4]) .. ": " .. bindings[control[1]]
+                if target.capture == index then
+                    label = phrase(control[3], control[4]) .. ": " .. phrase("Pressione uma nova tecla", "Press a new key")
+                end
+            else
+                label = phrase("Redefinir padrão", "Reset to defaults")
+            end
+            setText(field(row, "NavText") or namedChild(row, "NavText"), label)
+        end
     end
 
-    local function openLanguage()
+    local function activateListRow(target, index)
+        if modal ~= target or not target.rows[index] then return end
+        if target.kind == "language" then
+            selectLanguage(target, index)
+        elseif not target.capture then
+            if controls[index] then
+                target.capture = index
+                if api.captureStarted then api.captureStarted() end
+                refreshList(target)
+                target.pendingSpeech = { phrase("Pressione uma nova tecla. Escape cancela.", "Press a new key. Escape cancels.") }
+            else
+                local defaults = {}
+                for _, control in ipairs(controls) do defaults[control[1]] = control[2] end
+                if saveBindings(defaults) then
+                    refreshList(target)
+                    target.pendingSpeech = { phrase("Controles redefinidos para o padrão.", "Controls reset to defaults.") }
+                end
+            end
+        end
+    end
+
+    function settings.captureKey(key)
+        local target = modal
+        if not target or target.kind ~= "controls" or not target.capture then return false end
+        local index = target.capture
+        if key == "Escape" then
+            target.capture = nil
+            refreshList(target)
+            call(target.rows[index], "SetFocus")
+            target.pendingSpeech = { phrase("Remapeamento cancelado.", "Remapping canceled.") }
+            return true
+        end
+        if not allowed[key] then
+            target.pendingSpeech = { phrase("Tecla reservada. Escolha outra tecla.", "Reserved key. Choose another key.") }
+            return true
+        end
+        local id = controls[index][1]
+        local updated = {}
+        for _, control in ipairs(controls) do
+            local otherId = control[1]
+            updated[otherId] = bindings[otherId]
+            if otherId ~= id and bindings[otherId] == key then
+                target.pendingSpeech = { phrase("Essa tecla já está em uso. Escolha outra.", "That key is already in use. Choose another.") }
+                return true
+            end
+        end
+        updated[id] = key
+        if saveBindings(updated) then
+            target.capture = nil
+            refreshList(target)
+            call(target.rows[index], "SetFocus")
+            target.pendingSpeech = { phrase("Controle alterado para %s.", "Control changed to %s."):format(key) }
+        end
+        return true
+    end
+
+    function settings.shortcutsHelp()
+        local items = {}
+        for _, control in ipairs(controls) do
+            items[#items + 1] = bindings[control[1]] .. ": " .. phrase(control[3], control[4])
+        end
+        return table.concat(items, ". ")
+    end
+
+    function settings.navigationHelp()
+        local locale = controlLocale[api.language()]
+        if locale then return locale["Menu navigation help"] end
+        return api.phrase("Use as setas e Enter nos menus. Escape volta. Na exploração, cima e baixo caminham e esquerda e direita giram a câmera.",
+            "Use the arrows and Enter in menus. Escape goes back. During exploration, Up and Down walk and Left and Right turn the camera.")
+    end
+
+    function settings.hasRemappedControls()
+        for _, control in ipairs(controls) do
+            if bindings[control[1]] ~= control[2] then return true end
+        end
+        return false
+    end
+
+    function settings.isCapturing()
+        return modal and modal.kind == "controls" and modal.capture ~= nil
+    end
+
+    function settings.isControlList()
+        return modal and modal.kind == "controls"
+    end
+
+    local function openList(kind)
         if modal or not page then return end
         local library = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
         local player = call(page.menu, "GetOwningPlayer")
         local list = call(library, "Create", page.menu, field(page.menu, "OptionListClass"), player)
         local panel, itemClass = field(list, "ItemPanel"), field(list, "ItemClass")
         if not (valid(list) and valid(panel) and valid(itemClass)) then return end
-        local target = { kind = "language", menu = list, address = call(list, "GetAddress"), rows = {}, actions = {}, clickBound = {} }
-        modal = target
-        languagePage(target, math.floor((language - 1) / pageSize) + 1)
-        -- Each page uses at most ten native button callbacks and fits the settings panel.
-        for index = 1, pageSize + 2 do
-            local item = call(library, "Create", list, itemClass, player)
-            if not valid(item) then modal = nil; return end
-            target.rows[index] = item
-            call(panel, "AddChildToVerticalBox", item)
-            target.clickBound[index] = bindButton(target, field(item, "NavButton"), index, function()
-                chooseLanguageRow(target, index)
-            end)
-        end
         local root = field(list, "ListRoot")
+        local parent = call(panel, "GetParent")
+        local tree = field(list, "WidgetTree")
+        local scrollClass = StaticFindObject("/Script/UMG.ScrollBox")
+        local scroll = valid(scrollClass) and valid(tree) and api.safe(StaticConstructObject, scrollClass, tree)
+        if not (valid(parent) and valid(scroll) and valid(root)) then return end
+        local panelSlot = field(panel, "Slot")
+        call(panel, "RemoveFromParent")
+        local scrollSlot = call(parent, "AddChild", scroll)
+        if not valid(scrollSlot) then return end
+        copySlot(scrollSlot, panelSlot)
+        if not valid(call(scroll, "AddChild", panel)) then return end
+        call(scroll, "SetScrollWhenFocusChanges", 1)
+        call(scroll, "SetScrollbarVisibility", 0)
+        call(scroll, "SetOrientation", 1)
+        call(root, "SetHeightOverride", 560)
+        call(root, "SetWidthOverride", kind == "controls" and 850 or 560)
         local slot = field(root, "Slot")
-        call(root, "SetWidthOverride", 560)
         call(slot, "SetAnchors", { Minimum = { X = 0.5, Y = 0.5 }, Maximum = { X = 0.5, Y = 0.5 } })
         call(slot, "SetAlignment", { X = 0.5, Y = 0.5 })
         call(slot, "SetPosition", { X = 0, Y = 0 })
+        local target = { kind = kind, menu = list, address = call(list, "GetAddress"), rows = {}, actions = {}, clickBound = {}, scroll = scroll }
+        local count = kind == "language" and #languages or #controls + 1
+        for index = 1, count do
+            local item = call(library, "Create", list, itemClass, player)
+            if not valid(item) then return end
+            target.rows[index] = item
+            call(panel, "AddChildToVerticalBox", item)
+            -- Every item uses the same callback; the native focused component identifies the choice.
+            target.clickBound[index] = bindButton(target, field(item, "NavButton"), 1, function()
+                local focused = focusedListRow(target)
+                if focused then activateListRow(target, focused) end
+            end)
+        end
+        modal = target
+        refreshList(target)
         local opened = call(page.menu, "GoToBuiltWidget", list, false, false, 100)
         if not valid(opened) and not call(list, "IsInViewport") then modal = nil; return end
-        target.initialFocus = true
+        target.initialFocus = kind == "language" and language or 1
     end
 
-    local function updateLanguageList(target)
-        local names, focus = languageNames(), target.rows[1]
-        for index, row in ipairs(target.rows) do
-            local option = target.options[index]
-            local visibility = option and 0 or 1
-            if call(row, "GetVisibility") ~= visibility then call(row, "SetVisibility", visibility) end
-            if option then
-                local label = names[option] or (option == "next" and phrase("Próxima página", "Next page")
-                    or phrase("Página anterior", "Previous page"))
-                setText(field(row, "NavText") or namedChild(row, "NavText"), label)
-                if target.initialFocus then
-                    call(row, "SetChoiceSelected", option == language)
-                    if option == language then focus = row end
-                end
-            end
-        end
+    local function updateList(target)
         if target.initialFocus then
-            call(focus, "SetFocus")
-            target.initialFocus = false
+            local row = target.rows[target.initialFocus]
+            call(row, "SetFocus")
+            call(target.scroll, "ScrollWidgetIntoView", row, false, 0, 8)
+            target.initialFocus = nil
+        end
+        local index = focusedListRow(target)
+        if index and index ~= target.lastFocus then
+            target.lastFocus = index
+            call(target.scroll, "ScrollWidgetIntoView", target.rows[index], false, 0, 8)
         end
     end
 
@@ -591,8 +855,9 @@ return function(api)
             switchToMod()
         elseif selected() then
             call(page.rows[slot], "SetFocus")
-            if slot == 1 then openLanguage()
+            if slot == 1 then openList("language")
             elseif slot == 5 then checkForUpdates(false)
+            elseif slot == 6 then openList("controls")
             else change(slot) end
         end
     end
@@ -618,11 +883,15 @@ return function(api)
     function settings.confirm(menu)
         if modal and modal.address == call(menu, "GetAddress") then
             local target = modal
+            if target.kind == "language" or target.kind == "controls" then
+                local index = focusedListRow(target)
+                if index and not target.clickBound[index] then activateListRow(target, index) end
+                return true
+            end
             local focus = call(field(menu, "CurrentComponent"), "GetAddress")
             for index, row in ipairs(target.rows or {}) do
                 if focus == call(row, "GetAddress") and not target.clickBound[index] then
-                    if target.kind == "language" then chooseLanguageRow(target, index)
-                    elseif index == 3 then showReleaseNotes(target)
+                    if index == 3 then showReleaseNotes(target)
                     else acceptUpdate(target, index == 1) end
                     break
                 end
@@ -637,6 +906,7 @@ return function(api)
 
     function settings.cancel(menu)
         if not modal then return false end
+        if settings.captureKey("Escape") then return true end
         if modal.address == call(menu, "GetAddress") or not call(modal.menu, "IsInViewport") then
             closeModal(modal)
             return true
@@ -646,7 +916,7 @@ return function(api)
 
     function settings.update(menu)
         if modal and not call(modal.menu, "IsInViewport") then modal = nil end
-        if modal and modal.kind == "language" then updateLanguageList(modal) end
+        if modal and (modal.kind == "language" or modal.kind == "controls") then updateList(modal) end
         if modal and modal.kind == "update" and modal.rows[3] then
             setText(field(modal.rows[3], "NavText"), notesButtonLabel(modal))
         end

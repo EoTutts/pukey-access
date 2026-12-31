@@ -20,15 +20,16 @@ Requires 64-bit Windows, NVDA, the Steam version of the game and internet access
 
 Use **Tab** and **Shift+Tab** to move between settings tabs. The **Pukey Access** tab offers:
 
-- **Mod language** — all 15 languages supported by the game, including both Chinese and both Spanish variants. Press **Enter** to open the list and use its Next/Previous page options, or select the game language.
+- **Mod language** — all 15 languages supported by the game, including both Chinese and both Spanish variants. Press **Enter** to open the scrolling list, then use Up and Down to choose a language or follow the game language.
 - **Subtitles** — enable or disable dialogue subtitles and their NVDA announcements.
 - **Verbosity** — Short or Detailed. Full card descriptions are available in both modes.
 - **Check for updates on startup** — enabled by default.
 - **Check for updates** — manually check for new releases.
+- **Remap controls** — open the list of mod shortcuts, confirm an action and press a new key or key combination. Changes take effect immediately and are saved. Press Escape to cancel capture or choose **Reset to defaults** to restore all shortcuts.
 
 When an update is available, choose **What's new?** to read its release notes, **Yes** to install it and restart the game, or **No** to continue. Save your progress before confirming.
 
-## Keyboard controls
+## Default keyboard controls
 
 | Keys | Action |
 | --- | --- |

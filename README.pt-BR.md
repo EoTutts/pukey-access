@@ -20,15 +20,16 @@ Requer Windows de 64 bits, NVDA, o jogo instalado pela Steam e acesso à interne
 
 Use **Tab** e **Shift+Tab** para alternar entre as abas das configurações. A aba **Pukey Access** oferece:
 
-- **Idioma do mod** — todos os 15 idiomas disponíveis no jogo, incluindo as duas variantes de chinês e espanhol. Pressione **Enter** para abrir a lista e use as opções de próxima/anterior página ou selecione o idioma do jogo.
+- **Idioma do mod** — todos os 15 idiomas disponíveis no jogo, incluindo as duas variantes de chinês e espanhol. Pressione **Enter** para abrir a lista com rolagem e use cima e baixo para selecionar um idioma ou acompanhar o idioma do jogo.
 - **Legendas** — ativa ou desativa as legendas e a leitura das falas pelo NVDA.
 - **Verbosidade** — Curto ou Detalhado. Ambos leem as informações completas das cartas.
 - **Buscar por atualizações ao abrir o jogo** — ativado por padrão.
 - **Buscar atualizações** — consulta manual de novas versões.
+- **Remapear controles** — abra a lista de atalhos do mod, confirme uma ação e pressione a nova tecla ou combinação. As alterações valem imediatamente e são salvas. Pressione Escape para cancelar a captura ou escolha **Redefinir padrão** para restaurar todos os atalhos.
 
 Quando houver uma atualização, escolha **O que há de novo?** para ouvir as novidades, **Sim** para instalá-la e reiniciar o jogo ou **Não** para continuar jogando. Salve seu progresso antes de confirmar.
 
-## Controles do teclado
+## Controles padrão do teclado
 
 | Teclas | Ação |
 | --- | --- |

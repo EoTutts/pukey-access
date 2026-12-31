@@ -2644,7 +2644,14 @@ end
 gameplay = dofile(SCRIPT_DIRECTORY .. "/gameplay.lua") {
     safe = safe, call = call, field = field, valid = valid, text = text, name = widgetName, visible = visible,
     language = function() return languageCode end,
-    phrase = phrase,
+    phrase = function(pt, en)
+        local message = phrase(pt, en)
+        if modSettings and type(en) == "string" and (en:find("Press E", 1, true) or en:find(" U or I", 1, true)
+            or en:find("U and I", 1, true) or en:find("B reads", 1, true) or en:find("press E", 1, true)) then
+            message = modSettings.keyHints(message)
+        end
+        return message
+    end,
     detailed = function() return modSettings.detailed() end,
     send = send,
     namedText = function(root, name)
@@ -2668,6 +2675,12 @@ modSettings = dofile(SCRIPT_DIRECTORY .. "/settings.lua") {
     language = function() return languageCode end,
     phrase = phrase,
     directory = SCRIPT_DIRECTORY, languageChanged = refreshLanguage, send = send, log = log,
+    captureStarted = function()
+        if call(navigation, "AllowsReturnInput") == true then
+            call(navigation, "SetAllowReturnInput", false)
+            returnGuard = navigation
+        end
+    end,
     subtitlesChanged = function()
         lastDialogue, dialogueKey, review, reviewIndex = nil, nil, {}, 0
     end,
@@ -2844,7 +2857,7 @@ end
 
 local function updateReturnInput(menu)
     -- The game's Tab binding is a return action. Reserve Tab while a settings page is active.
-    if not activeSettings(menu) or call(navigation, "GetCurrentInputType") == 3 then
+    if (not activeSettings(menu) and not modSettings.isCapturing()) or call(navigation, "GetCurrentInputType") == 3 then
         restoreReturnInput()
     elseif call(navigation, "AllowsReturnInput") == true then
         call(navigation, "SetAllowReturnInput", false)
@@ -3219,17 +3232,18 @@ LoopInGameThreadWithDelay(0, function()
     return false
 end)
 
-bind(Key.F6, function()
+local actions = {}
+actions.focus = function()
     local action = gameplay.repeatAction(currentMenu())
     if focusText then send("review", focusText)
     elseif action ~= "" then send("review", action)
     else reviewStep(1, true) end
-end)
-bind(Key.F7, function() reviewStep(-1, false) end)
-bind(Key.F8, function() reviewStep(1, false) end)
-bind(Key.F9, function() reviewStep(1, true) end)
-bind(Key.F10, function() send("review", lastHelp or approachMessage or lastDialogue or labels.noText) end)
-bind(Key.F1, function()
+end
+actions.reviewPrevious = function() reviewStep(-1, false) end
+actions.reviewNext = function() reviewStep(1, false) end
+actions.reviewRefresh = function() reviewStep(1, true) end
+actions.dialogue = function() send("review", lastHelp or approachMessage or lastDialogue or labels.noText) end
+actions.help = function()
     local menu = currentMenu()
     local control = field(menu, "CurrentComponent")
     if not visible(control) then control = focusedIn(menu, { count = 180 }, 0) end
@@ -3237,47 +3251,84 @@ bind(Key.F1, function()
     if action and lastHelp then action = action .. " " .. lastHelp end
     if not valid(menu) and findSkip("BCS_ComicEventWidget") then action = skipHelp(false) end
     if not valid(menu) and findSkip("BCS_BootNoticeWidget") then action = skipHelp(true) end
-    send("review", action or lastHelp or labels.help)
-end, {})
-bind(Key.F2, function()
+    local help = action or lastHelp or labels.help
+    if modSettings.hasRemappedControls() then
+        if not action and not lastHelp then
+            help = modSettings.navigationHelp()
+        end
+        help = help .. ". " .. modSettings.shortcutsHelp()
+    end
+    send("review", help)
+end
+actions["repeat"] = function()
     local menu = currentMenu()
     local action = gameplay.repeatAction(menu)
     local context = isHelpDialog(menu) and "" or modalText(menu)
     if context ~= "" then action = action == "" and context or action .. " " .. context end
     if focusText then action = action == "" and focusText or action .. " " .. focusText end
     send("review", action ~= "" and action or labels.noText)
-end, {})
-bind(Key.T, function() send("review", gameplay.readStatus()) end, {})
-bind(Key.M, function() gameplay.openStatus(currentMenu()) end, {})
-bind(Key.B, function() send("review", gameplay.readDrinks(currentMenu())) end, {})
-bind(Key.C, function() send("review", gameplay.readCoins()) end, {})
-bind(Key.F5, function() gameplay.focusNearby(currentMenu()) end, {})
-bind(Key.U, function() gameplay.chooseNearby(currentMenu(), -1) end, {})
-bind(Key.I, function() gameplay.chooseNearby(currentMenu(), 1) end, {})
-bind(Key.P, function() gameplay.toggleNavigation(currentMenu(), dialogue) end, {})
-bind(Key.J, function() gameplay.turnInExploration(currentMenu(), -1) end, {})
-bind(Key.L, function() gameplay.turnInExploration(currentMenu(), 1) end, {})
-bind(Key.E, function() gameplay.interactNearby(currentMenu(), dialogue, true) end, {})
+end
+actions.status = function() send("review", gameplay.readStatus()) end
+actions.hand = function() gameplay.openStatus(currentMenu()) end
+actions.drinks = function() send("review", gameplay.readDrinks(currentMenu())) end
+actions.coins = function() send("review", gameplay.readCoins()) end
+actions.face = function() gameplay.focusNearby(currentMenu()) end
+actions.previous = function() gameplay.chooseNearby(currentMenu(), -1) end
+actions.next = function() gameplay.chooseNearby(currentMenu(), 1) end
+actions.navigate = function() gameplay.toggleNavigation(currentMenu(), dialogue) end
+actions.left = function() gameplay.turnInExploration(currentMenu(), -1) end
+actions.right = function() gameplay.turnInExploration(currentMenu(), 1) end
+actions.interact = function() gameplay.interactNearby(currentMenu(), dialogue, true) end
+actions.stop = function() send("stop") end
+actions.nextTab = function() nextSettingsTab(1) end
+actions.previousTab = function() nextSettingsTab(-1) end
+actions.sliderUp = function() adjustSetting(currentMenu(), 1) end
+actions.sliderDown = function() adjustSetting(currentMenu(), -1) end
+
+local function dispatchShortcut(shortcut)
+    if modSettings.captureKey(shortcut) then return end
+    local bindings, controls = modSettings.bindings()
+    for _, control in ipairs(controls) do
+        local id = control[1]
+        if bindings[id] == shortcut then
+            if not modSettings.isControlList() or id == "stop" or id == "focus" or id == "help"
+                or id == "reviewPrevious" or id == "reviewNext" or id == "reviewRefresh" then actions[id]() end
+            return
+        end
+    end
+end
+
+-- UE4SS registers keyboard callbacks once. Their dispatch uses the current saved mapping,
+-- so rebinding a key immediately replaces its old action without duplicate callbacks.
+do
+    local _, _, keyValues, keyOrder, modifiers, allowed = modSettings.bindings()
+    for _, modifier in ipairs(modifiers) do
+        for _, key in ipairs(keyOrder) do
+            local shortcut = modifier[1] .. key
+            if allowed[shortcut] then bind(keyValues[key], function() dispatchShortcut(shortcut) end, modifier[2]) end
+        end
+    end
+end
+
 bind(Key.RETURN, function()
+    if modSettings.isCapturing() then return end
     local menu = currentMenu()
     if not confirmFocusedSkip(menu) and not modSettings.confirm(menu) then gameplay.interactNearby(menu, dialogue, false) end
 end, {})
-bind(Key.TAB, function() nextSettingsTab(1) end, {})
-bind(Key.TAB, function() nextSettingsTab(-1) end, { ModifierKey.SHIFT })
 bind(Key.LEFT_ARROW, function()
+    if modSettings.captureKey("Left") then return end
     disarmStorySkip()
     moveInSettings(-1)
     gameplay.turnInExploration(currentMenu(), -1, true)
 end, {})
 bind(Key.RIGHT_ARROW, function()
+    if modSettings.captureKey("Right") then return end
     disarmStorySkip()
     moveInSettings(1)
     gameplay.turnInExploration(currentMenu(), 1, true)
 end, {})
-bind(Key.UP_ARROW, disarmStorySkip, {})
-bind(Key.DOWN_ARROW, disarmStorySkip, {})
-bind(Key.PAGE_UP, function() adjustSetting(currentMenu(), 1) end, {})
-bind(Key.PAGE_DOWN, function() adjustSetting(currentMenu(), -1) end, {})
+bind(Key.UP_ARROW, function() if not modSettings.captureKey("Up") then disarmStorySkip() end end, {})
+bind(Key.DOWN_ARROW, function() if not modSettings.captureKey("Down") then disarmStorySkip() end end, {})
 bind(Key.ESCAPE, function()
     local menu = currentMenu()
     if modSettings.cancel(menu) then return end
@@ -3285,7 +3336,7 @@ bind(Key.ESCAPE, function()
     if settings and returnGuard then call(settings, "RequestClose") end
     selectStorySkip(menu)
 end, {})
-bind(Key.F12, function() send("stop") end)
+
 
 local function resetScene()
     restoreReturnInput()
