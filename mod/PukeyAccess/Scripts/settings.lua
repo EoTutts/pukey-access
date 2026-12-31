@@ -2,7 +2,8 @@ return function(api)
     local call, field, valid = api.call, api.field, api.valid
     local settings = {}
     local name = "Pukey Access"
-    local languages = { "game", "pt", "en", "es", "fr", "tr" }
+    local languages = { "game", "pt", "en", "es", "es-419", "fr", "tr", "de", "it", "pl", "ru", "ja", "ko", "th", "zh-CN", "zh-TW" }
+    local pageSize = 8
     local path = (os.getenv("LOCALAPPDATA") or api.directory) .. "/PukeyAccess.ini"
     local language, subtitles, detailed, checkOnStartup = 1, true, false, true
     local page, attempted
@@ -14,7 +15,7 @@ return function(api)
     local file = io.open(path, "r")
     if file then
         for line in file:lines() do
-            local key, value = line:match("^([a-z]+)=([a-z%d]+)%s*$")
+            local key, value = line:match("^([a-z]+)=([%w%-]+)%s*$")
             if key == "language" then
                 for i, code in ipairs(languages) do
                     if code == value then language = i; break end
@@ -70,7 +71,9 @@ return function(api)
     end
 
     local function languageNames()
-        return { phrase("Mesmo do jogo", "Same as game"), "Português", "English", "Español", "Français", "Türkçe" }
+        return { phrase("Mesmo do jogo", "Same as game"), "Português (Brasil)", "English", "Español (España)",
+            "Español (Latinoamérica)", "Français", "Türkçe", "Deutsch", "Italiano", "Polski", "Русский",
+            "日本語", "한국어", "ไทย", "简体中文", "繁體中文" }
     end
 
     local function displayValues()
@@ -313,6 +316,25 @@ return function(api)
         if page and selected() then call(page.rows[1], "SetFocus") end
     end
 
+    local function languagePage(target, pageNumber)
+        target.page = pageNumber
+        target.options = {}
+        local first = (pageNumber - 1) * pageSize + 1
+        local last = math.min(first + pageSize - 1, #languages)
+        for index = first, last do target.options[#target.options + 1] = index end
+        if pageNumber > 1 then target.options[#target.options + 1] = "previous" end
+        if last < #languages then target.options[#target.options + 1] = "next" end
+        target.initialFocus = true
+    end
+
+    local function chooseLanguageRow(target, row)
+        if modal ~= target then return end
+        local option = target.options[row]
+        if option == "next" then languagePage(target, target.page + 1)
+        elseif option == "previous" then languagePage(target, target.page - 1)
+        elseif type(option) == "number" then selectLanguage(target, option) end
+    end
+
     local function openLanguage()
         if modal or not page then return end
         local library = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
@@ -322,18 +344,20 @@ return function(api)
         if not (valid(list) and valid(panel) and valid(itemClass)) then return end
         local target = { kind = "language", menu = list, address = call(list, "GetAddress"), rows = {}, actions = {}, clickBound = {} }
         modal = target
-        for index in ipairs(languages) do
+        languagePage(target, math.floor((language - 1) / pageSize) + 1)
+        -- Each page uses at most ten native button callbacks and fits the settings panel.
+        for index = 1, pageSize + 2 do
             local item = call(library, "Create", list, itemClass, player)
             if not valid(item) then modal = nil; return end
             target.rows[index] = item
             call(panel, "AddChildToVerticalBox", item)
             target.clickBound[index] = bindButton(target, field(item, "NavButton"), index, function()
-                selectLanguage(target, index)
+                chooseLanguageRow(target, index)
             end)
         end
         local root = field(list, "ListRoot")
         local slot = field(root, "Slot")
-        call(root, "SetWidthOverride", 440)
+        call(root, "SetWidthOverride", 560)
         call(slot, "SetAnchors", { Minimum = { X = 0.5, Y = 0.5 }, Maximum = { X = 0.5, Y = 0.5 } })
         call(slot, "SetAlignment", { X = 0.5, Y = 0.5 })
         call(slot, "SetPosition", { X = 0, Y = 0 })
@@ -343,13 +367,23 @@ return function(api)
     end
 
     local function updateLanguageList(target)
-        for index, label in ipairs(languageNames()) do
-            local row = target.rows[index]
-            setText(field(row, "NavText") or namedChild(row, "NavText"), label)
-            if target.initialFocus then call(row, "SetChoiceSelected", index == language) end
+        local names, focus = languageNames(), target.rows[1]
+        for index, row in ipairs(target.rows) do
+            local option = target.options[index]
+            local visibility = option and 0 or 1
+            if call(row, "GetVisibility") ~= visibility then call(row, "SetVisibility", visibility) end
+            if option then
+                local label = names[option] or (option == "next" and phrase("Próxima página", "Next page")
+                    or phrase("Página anterior", "Previous page"))
+                setText(field(row, "NavText") or namedChild(row, "NavText"), label)
+                if target.initialFocus then
+                    call(row, "SetChoiceSelected", option == language)
+                    if option == language then focus = row end
+                end
+            end
         end
         if target.initialFocus then
-            call(target.rows[language], "SetFocus")
+            call(focus, "SetFocus")
             target.initialFocus = false
         end
     end
@@ -360,7 +394,79 @@ return function(api)
         if answer and target.version then approvedUpdate = target.version end
     end
 
-    local function openUpdateDialog(menu, message, version)
+    local function releaseNotePages(body)
+        body = (body or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
+        local portuguese = body:match("### Português %(Brasil%)%s*\n(.-)\n### English")
+        local english = body:match("### English%s*\n(.+)$")
+        body = (api.language() == "pt" and portuguese) or english or body
+        body = body:gsub("!?%[([^%]]+)%]%([^%)]+%)", "%1"):gsub("```[^\n]*", "")
+            :gsub("`", ""):gsub("%*%*", ""):gsub("__", "")
+        local pages, current = {}, ""
+        for line in body:gmatch("[^\n]+") do
+            line = api.text(line:gsub("^%s*#+%s*", ""):gsub("^%s*[-*+]%s+", ""))
+            while line ~= "" do
+                local available = 240 - (utf8.len(current) or 0)
+                if current ~= "" then available = available - 1 end
+                local length = utf8.len(line) or 0
+                if length <= available then
+                    current = current .. (current ~= "" and "\n" or "") .. line
+                    line = ""
+                elseif current ~= "" then
+                    pages[#pages + 1], current = current, ""
+                else
+                    local cut = utf8.offset(line, available + 1) or (#line + 1)
+                    local slice = line:sub(1, cut - 1)
+                    local space = slice:match(".*() ")
+                    if space and space > #slice / 2 then cut = space end
+                    pages[#pages + 1] = line:sub(1, cut - 1)
+                    line = line:sub(cut):match("^%s*(.-)%s*$")
+                end
+            end
+        end
+        if current ~= "" then pages[#pages + 1] = current end
+        if #pages == 0 then pages[1] = phrase("Nenhuma nota de atualização disponível.", "No release notes available.") end
+        return pages
+    end
+
+    local function notesButtonLabel(target)
+        if not target.notePage then return phrase("O que há de novo?", "What's new?") end
+        if target.notePage < #target.notes then return phrase("Próxima página", "Next page") end
+        return phrase("Voltar à atualização", "Back to update")
+    end
+
+    local function showReleaseNotes(target)
+        if modal ~= target then return end
+        if target.notePage and target.notePage == #target.notes then
+            target.notePage = nil
+            call(target.menu, "SetMessage", FText(target.message))
+            target.pendingSpeech = { target.message }
+        else
+            local first = not target.notePage
+            target.notePage = (target.notePage or 0) + 1
+            local heading = phrase("O que há de novo?", "What's new?")
+            local number = #target.notes > 1 and "\n" .. phrase("Página %d de %d.", "Page %d of %d."):format(target.notePage, #target.notes) or ""
+            call(target.menu, "SetMessage", FText(heading .. number .. "\n" .. target.notes[target.notePage]))
+            target.pendingSpeech = { heading .. " " .. target.notes[target.notePage] }
+            if first then
+                for index = 2, #target.notes do target.pendingSpeech[#target.pendingSpeech + 1] = target.notes[index] end
+            end
+        end
+        setText(field(target.rows[3], "NavText"), notesButtonLabel(target))
+        call(target.rows[3], "SetFocus")
+    end
+
+    function settings.announcePending()
+        local pending = modal and modal.pendingSpeech
+        if not pending then return end
+        while #pending > 0 do
+            if not api.send(pending.started and "dialogue" or "review", pending[1]) then return end
+            pending.started = true
+            table.remove(pending, 1)
+        end
+        modal.pendingSpeech = nil
+    end
+
+    local function openUpdateDialog(menu, message, version, notes)
         if modal or not valid(menu) then return false end
         local class = field(menu, "ConfirmDialogClass")
         if not valid(class) then
@@ -371,7 +477,8 @@ return function(api)
         if not valid(class) then return false end
         local dialog = call(menu, "GoToWidget", class, false, false, 100)
         if not valid(dialog) then return false end
-        local target = { kind = "update", version = version, menu = dialog, address = call(dialog, "GetAddress"), actions = {} }
+        local target = { kind = "update", version = version, message = message, menu = dialog,
+            address = call(dialog, "GetAddress"), actions = {} }
         modal = target
         call(dialog, "SetMessage", FText(message))
         local yes, no = field(dialog, "YesButton"), field(dialog, "NoButton")
@@ -398,6 +505,19 @@ return function(api)
         else
             setText(field(yes, "NavText"), phrase("Sim", "Yes"))
             setText(field(no, "NavText"), phrase("Não", "No"))
+            local library = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
+            local parent = call(no, "GetParent")
+            local button = call(library, "Create", dialog, call(no, "GetClass"), call(dialog, "GetOwningPlayer"))
+            if valid(button) and valid(parent) then
+                local slot = call(parent, "AddChild", button)
+                if valid(slot) then
+                    copySlot(slot, field(no, "Slot"))
+                    target.rows[3] = button
+                    target.notes = releaseNotePages(notes)
+                    target.clickBound[3] = bindButton(target, field(button, "NavButton"), 3, function() showReleaseNotes(target) end)
+                    setText(field(button, "NavText"), notesButtonLabel(target))
+                end
+            end
             call(no, "SetFocus")
         end
         return true
@@ -418,7 +538,9 @@ return function(api)
                 local result = file:read("*a")
                 file:close()
                 os.remove(check.path)
-                check.state, check.version = result:match("^(%a+)\t([%d%.]*)$")
+                local first, notes = result:match("^([^\n]*)\n(.*)$")
+                check.state, check.version = (first or result):match("^(%a+)\t([%d%.]*)$")
+                check.notes = notes
                 if not check.state then check.state = "error" end
             elseif os.time() - check.started >= 35 then
                 check.state = "error"
@@ -455,7 +577,7 @@ return function(api)
         else
             message = phrase("Não foi possível buscar atualizações.", "Could not check for updates.")
         end
-        if openUpdateDialog(menu, message, version) then check = nil; restoreStartupControls()
+        if openUpdateDialog(menu, message, version, check.notes) then check = nil; restoreStartupControls()
         elseif os.time() - check.readyAt >= 10 then
             if not check.startup then api.send("review", phrase("Não foi possível abrir a confirmação de atualização.",
                 "Could not open the update confirmation.")) end
@@ -499,7 +621,8 @@ return function(api)
             local focus = call(field(menu, "CurrentComponent"), "GetAddress")
             for index, row in ipairs(target.rows or {}) do
                 if focus == call(row, "GetAddress") and not target.clickBound[index] then
-                    if target.kind == "language" then selectLanguage(target, index)
+                    if target.kind == "language" then chooseLanguageRow(target, index)
+                    elseif index == 3 then showReleaseNotes(target)
                     else acceptUpdate(target, index == 1) end
                     break
                 end
@@ -524,6 +647,9 @@ return function(api)
     function settings.update(menu)
         if modal and not call(modal.menu, "IsInViewport") then modal = nil end
         if modal and modal.kind == "language" then updateLanguageList(modal) end
+        if modal and modal.kind == "update" and modal.rows[3] then
+            setText(field(modal.rows[3], "NavText"), notesButtonLabel(modal))
+        end
         updateCheck(menu)
         settings.ensure(menu)
         if belongs(menu) then

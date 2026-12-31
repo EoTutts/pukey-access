@@ -665,7 +665,11 @@ return function(api)
         local distance = math.floor(option.distance / 10 + 0.5) / 10
         local unit = distance == 1 and phrase("metro", "meter") or phrase("metros", "meters")
         local number = ("%.1f"):format(distance):gsub("%.0$", "")
-        if api.language() ~= "en" then number = number:gsub("%.", ",") end
+        local locale = api.language()
+        if locale == "pt" or locale == "es" or locale == "es-419" or locale == "fr" or locale == "tr"
+            or locale == "de" or locale == "it" or locale == "pl" or locale == "ru" then
+            number = number:gsub("%.", ",")
+        end
         return option.name .. ". " .. label .. ", " .. number .. " " .. unit .. ".", direction
     end
 
