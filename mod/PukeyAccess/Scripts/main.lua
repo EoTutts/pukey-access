@@ -40,6 +40,7 @@ local english = false
 local returnGuard
 local gameplay, modSettings
 local bootSkipFocus, storySkip, storySkipSelected
+local itemReceiptInfo = {}
 
 -- English keys correspond to the mod's own messages. Native game text is read as displayed.
 local translations = {
@@ -2409,7 +2410,7 @@ local function initClasses()
     end
     for _, name in ipairs({ "BCS_SettingConfirmDialog", "BCS_TutorialDialogWidget", "BCS_DialogueTextWidget",
         "BCS_FamTrickHelpDialogWidget", "BCS_SoulTrickHelpDialogWidget", "BCS_TipsListWidget",
-        "BCS_OperateGuideItem",
+        "BCS_OperateGuideItem", "BCS_ItemGetWidget",
         "BCS_ButtonGuideGlyph", "BCS_ChoiceListWidget", "BCS_DifficultySelectDialog",
         "BCS_SettingMenuWidget", "BCS_SettingOptionList", "BCS_SettingTabButton", "BCS_SettingVolumeRow" }) do
         if not valid(UI[name]) then UI[name] = StaticFindObject("/Script/Bacchus." .. name) end
@@ -2524,6 +2525,10 @@ local function refreshLanguage()
 end
 
 local function currentMenu()
+    -- Item receipts can be displayed independently of the navigation stack.
+    for _, receipt in ipairs(FindAllOf("BCS_ItemGetWidget") or {}) do
+        if call(receipt, "IsInViewport") == true and visible(receipt) then return receipt end
+    end
     if not valid(navigation) then navigation = FindFirstOf("UINavPCComponent") end
     local sub = field(navigation, "ActiveSubWidget")
     if visible(sub) then return sub end
@@ -2892,13 +2897,44 @@ local function focusedIn(root, remaining, depth)
     return nil
 end
 
+local itemAcquired = {
+    pt = "Item obtido", en = "Item acquired", es = "Objeto obtenido",
+    ["es-419"] = "Objeto obtenido", fr = "Objet obtenu", tr = "Eşya alındı",
+    de = "Gegenstand erhalten", it = "Oggetto ottenuto", pl = "Zdobyto przedmiot",
+    ru = "Предмет получен", ja = "アイテムを獲得しました", ko = "아이템 획득",
+    th = "ได้รับไอเทม", ["zh-CN"] = "获得物品", ["zh-TW"] = "獲得物品",
+}
+
 local function modalText(menu)
     local output, seen = {}, {}
+    if isA(menu, "BCS_ItemGetWidget") then
+        local info = itemReceiptInfo[call(menu, "GetAddress")]
+        local heading = info and info.heading or widgetText(field(menu, "Text_Heading"))
+        local description = info and info.description or widgetText(field(menu, "Text_DescMain"))
+        if heading == "" then return "" end
+        append(output, seen, itemAcquired[languageCode] or itemAcquired.en)
+        append(output, seen, heading)
+        append(output, seen, description)
+        return table.concat(output, ". ")
+    end
     for _, name in ipairs({ "MessageText", "Text_Title", "Text_SubTitle", "Text_Body" }) do
         append(output, seen, widgetText(field(menu, name)))
     end
     return table.concat(output, ". ")
 end
+
+-- The item presentation can use custom text widgets that do not expose GetText.
+-- Listen to the native data passed to SetItemInfo before the widget becomes visible.
+RegisterHook("/Script/Bacchus.BCS_ItemGetWidget:SetItemInfo", function(context, title, description)
+    local address = call(context:get(), "GetAddress")
+    if address then
+        itemReceiptInfo[address] = { heading = text(title:get()), description = text(description:get()) }
+    end
+end)
+RegisterHook("/Script/Bacchus.BCS_ItemGetWidget:Confirm", function(context)
+    local address = call(context:get(), "GetAddress")
+    if address then itemReceiptInfo[address] = nil end
+end)
 
 local function isHelpDialog(menu)
     return isA(menu, "BCS_TutorialDialogWidget") or isA(menu, "BCS_FamTrickHelpDialogWidget")
@@ -3114,7 +3150,11 @@ local function poll()
     if newMenu then
         focusKey, menuPromptKey = nil, nil
     end
-    local control = field(menu, "CurrentComponent")
+    local itemReceipt = isA(menu, "BCS_ItemGetWidget")
+    local control = itemReceipt and field(menu, "OkButton") or field(menu, "CurrentComponent")
+    if itemReceipt and newMenu and visible(control) then
+        call(control, "SetFocus")
+    end
     if not visible(control) then control = focusedIn(menu, { count = 180 }, 0) end
     local position, count = updateSequence(menu, control)
     local focusLabel = visible(control) and describeControl(control, menu) or nil
@@ -3124,15 +3164,16 @@ local function poll()
         focusText = focusText .. ". " .. labels.position:format(position, count)
     end
     local context = isHelpDialog(menu) and "" or modalText(menu)
-    local prompt = gameplay.menuPrompt(menu, count, position and control)
+    local prompt = not itemReceipt and gameplay.menuPrompt(menu, count, position and control) or ""
     local action = prompt ~= menuPromptKey and prompt or ""
     local tabMessage, nextSection = settingsTabMessage(menu)
     local nextFocus = tostring(call(control, "GetAddress")) .. ":" .. tostring(focusLabel) .. ":" .. tostring(detailed) .. ":" .. context
     if nextFocus ~= focusKey or tabMessage ~= "" or action ~= "" then
         local message = focusText or ""
         if tabMessage ~= "" then message = tabMessage .. (message ~= "" and ". " .. message or "") end
-        if context ~= "" and (newMenu or not focusText) then
-            message = message == "" and context or context .. ". " .. message
+        if context ~= "" and (itemReceipt or newMenu or not focusText) then
+            local separator = context:match("[.!?]$") and " " or ". "
+            message = message == "" and context or context .. separator .. message
         end
         if action ~= "" then message = action .. (message == "" and "" or " " .. message) end
         if message == "" or send("focus", message) then
@@ -3142,6 +3183,10 @@ local function poll()
                 sectionKey = nextSection
             end
         end
+    end
+    if itemReceipt then
+        if historyPending and send("review", historyPending) then historyPending = nil end
+        return
     end
     readDialogue()
     readApproachMessage()
@@ -3201,7 +3246,7 @@ actions.help = function()
 end
 actions["repeat"] = function()
     local menu = currentMenu()
-    local action = gameplay.repeatAction(menu)
+    local action = isA(menu, "BCS_ItemGetWidget") and "" or gameplay.repeatAction(menu)
     local context = isHelpDialog(menu) and "" or modalText(menu)
     if context ~= "" then action = action == "" and context or action .. " " .. context end
     if focusText then action = action == "" and focusText or action .. " " .. focusText end
@@ -3250,6 +3295,14 @@ end
 bind(Key.RETURN, function()
     if modSettings.isCapturing() then return end
     local menu = currentMenu()
+    if isA(menu, "BCS_ItemGetWidget") then
+        local button = field(menu, "OkButton")
+        if visible(button) and call(button, "GetIsEnabled") ~= false
+            and call(field(button, "NavButton"), "GetIsEnabled") ~= false then
+            call(menu, "Confirm")
+        end
+        return
+    end
     if not confirmFocusedSkip(menu) and not modSettings.confirm(menu) then gameplay.interactNearby(menu, dialogue, false) end
 end, {})
 bind(Key.LEFT_ARROW, function()
@@ -3283,6 +3336,7 @@ local function resetScene()
     menuPromptKey = nil
     approachMessage, spokenApproachMessage = nil, nil
     helpMessages, lastHelp = {}, nil
+    itemReceiptInfo = {}
     sequenceKey, sectionKey = nil, nil
     focusText = nil
     bootSkipFocus, storySkip, storySkipSelected = nil, nil, nil
