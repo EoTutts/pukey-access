@@ -88,9 +88,20 @@ return function(api)
     end
 
     function game.describeDrinkReplacement(control, menu)
-        if not isClass(menu, "BCS_HandChoiceWidget") or api.name(control) ~= "NavButtonLeft" then return end
-        local label = phrase("Trocar bebidas", "Replace drinks")
-        local price = api.namedText(menu, "TextBox_UseCoin_Left_01")
+        if not isClass(menu, "BCS_HandChoiceWidget") then return end
+        local side = api.name(control):match("^NavButton(Left)$") or api.name(control):match("^NavButton(Right)$")
+        if not side then return end
+        local label
+        if inPhase("BCS_SearchModeSubsystem") then
+            label = api.namedText(menu, "TextBox_" .. side)
+            if label == "" then label = text(field(menu, "Text_" .. side)) end
+            if label == "" then return end
+        elseif side == "Left" then
+            label = phrase("Trocar bebidas", "Replace drinks")
+        else
+            return
+        end
+        local price = api.namedText(menu, "TextBox_UseCoin_" .. side .. "_01")
         local amount = price:match("^%d[%d,. ]*$") and tonumber((price:gsub("[,. ]", "")))
         if amount == 0 then
             label = label .. phrase(". Grátis", ". Free")
@@ -118,7 +129,7 @@ return function(api)
         if name == "HelpNav" or name == "HelpButton" or isClass(control, "BCS_HelpOpenButton") then
             return phrase("Ajuda", "Help")
         end
-        if isClass(menu, "BCS_HandChoiceWidget") then
+        if isClass(menu, "BCS_HandChoiceWidget") and not inPhase("BCS_SearchModeSubsystem") then
             if name == "NavButtonRight" then return phrase("Jogar com esta seleção", "Play with these drinks") end
         end
         if name == "HelpNav_DrinkDeck" then return phrase("Informações sobre as bebidas", "Drink information") end
@@ -305,6 +316,7 @@ return function(api)
 
     function game.menuPrompt(menu, count, control)
         if isClass(menu, "BCS_HandChoiceWidget") then
+            if inPhase("BCS_SearchModeSubsystem") then return phrase("Escolha uma opção.", "Choose an option.") end
             return phrase("Escolha as bebidas da roleta.", "Choose the drinks for the roulette.")
         end
         if isClass(menu, "BCS_ChoiceListWidget") then
@@ -1212,6 +1224,9 @@ return function(api)
 
     function game.actionHelp(menu, control)
         if isClass(menu, "BCS_HandChoiceWidget") then
+            if inPhase("BCS_SearchModeSubsystem") then
+                return phrase(" Use as setas esquerda e direita. Pressione Enter para confirmar.", " Use left or right. Press Enter to confirm."):match("^%s*(.-)%s*$")
+            end
             return phrase("Use as setas para escolher e Enter para confirmar. B lê as bebidas. C lê as moedas.",
                 "Use the arrows to choose and Enter to confirm. B reads the drinks. C reads your coins.")
         end

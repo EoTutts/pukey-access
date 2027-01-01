@@ -41,6 +41,7 @@ local returnGuard
 local gameplay, modSettings
 local bootSkipFocus, storySkip, storySkipSelected
 local itemReceiptInfo = {}
+local spokenRewardContext
 
 -- English keys correspond to the mod's own messages. Native game text is read as displayed.
 local translations = {
@@ -2410,7 +2411,7 @@ local function initClasses()
     end
     for _, name in ipairs({ "BCS_SettingConfirmDialog", "BCS_TutorialDialogWidget", "BCS_DialogueTextWidget",
         "BCS_FamTrickHelpDialogWidget", "BCS_SoulTrickHelpDialogWidget", "BCS_TipsListWidget",
-        "BCS_OperateGuideItem", "BCS_ItemGetWidget",
+        "BCS_OperateGuideItem", "BCS_ItemGetWidget", "BCS_HandChoiceWidget",
         "BCS_ButtonGuideGlyph", "BCS_ChoiceListWidget", "BCS_DifficultySelectDialog",
         "BCS_SettingMenuWidget", "BCS_SettingOptionList", "BCS_SettingTabButton", "BCS_SettingVolumeRow" }) do
         if not valid(UI[name]) then UI[name] = StaticFindObject("/Script/Bacchus." .. name) end
@@ -2527,6 +2528,9 @@ end
 local function currentMenu()
     -- Item receipts can be displayed independently of the navigation stack.
     for _, receipt in ipairs(FindAllOf("BCS_ItemGetWidget") or {}) do
+        if call(receipt, "IsInViewport") == true and visible(receipt) then return receipt end
+    end
+    for _, receipt in ipairs(FindAllOf("WB_RewardAcceptDialogue_C") or {}) do
         if call(receipt, "IsInViewport") == true and visible(receipt) then return receipt end
     end
     if not valid(navigation) then navigation = FindFirstOf("UINavPCComponent") end
@@ -2905,7 +2909,37 @@ local itemAcquired = {
     th = "ได้รับไอเทม", ["zh-CN"] = "获得物品", ["zh-TW"] = "獲得物品",
 }
 
-local function modalText(menu)
+local function searchRewardText(menu)
+    if valid(menu) and not isA(menu, "BCS_HandChoiceWidget")
+        and not tostring(call(menu, "GetFullName")):match("^WB_RewardAcceptDialogue_C ") then return "" end
+    -- Exploration choices and reward receipts are separate viewport widgets.
+    local output, seen = {}, {}
+    for _, class in ipairs({ "WB_RewardAcceptDialogue_C", "WB_CommonDialogue_ForSearch_C" }) do
+        for _, widget in ipairs(FindAllOf(class) or {}) do
+            if call(widget, "IsInViewport") == true and visible(widget) then
+                local fields = class == "WB_RewardAcceptDialogue_C"
+                    and { "Text_Heading", "Text_DescMain", "Text_DescSub" }
+                    or { "Text_Heading", "Text_Sub" }
+                local inputs = { Text_Heading = "Text Head", Text_DescMain = "Text Desc Main", Text_DescSub = "Text Desc Sub" }
+                for _, name in ipairs(fields) do
+                    local value = widgetText(field(widget, name))
+                    if value == "" and class == "WB_RewardAcceptDialogue_C" then value = text(field(widget, inputs[name])) end
+                    append(output, seen, value)
+                end
+                if #output == 0 then inspect(widget, output, seen, { remaining = 90, skipButtons = true }, 0) end
+                if #output > 0 then
+                    if class == "WB_RewardAcceptDialogue_C" then
+                        append(output, seen, phrase("Pressione Enter para continuar.", "Press Enter to continue."))
+                    end
+                    return table.concat(output, ". ")
+                end
+            end
+        end
+    end
+    return ""
+end
+
+local function modalText(menu, reward)
     local output, seen = {}, {}
     if isA(menu, "BCS_ItemGetWidget") then
         local info = itemReceiptInfo[call(menu, "GetAddress")]
@@ -2917,6 +2951,8 @@ local function modalText(menu)
         append(output, seen, description)
         return table.concat(output, ". ")
     end
+    reward = reward or searchRewardText(menu)
+    if reward ~= "" then append(output, seen, reward) end
     for _, name in ipairs({ "MessageText", "Text_Title", "Text_SubTitle", "Text_Body" }) do
         append(output, seen, widgetText(field(menu, name)))
     end
@@ -3151,6 +3187,7 @@ local function poll()
         focusKey, menuPromptKey = nil, nil
     end
     local itemReceipt = isA(menu, "BCS_ItemGetWidget")
+    local rewardReceipt = tostring(call(menu, "GetFullName")):match("^WB_RewardAcceptDialogue_C ") ~= nil
     local control = itemReceipt and field(menu, "OkButton") or field(menu, "CurrentComponent")
     if itemReceipt and newMenu and visible(control) then
         call(control, "SetFocus")
@@ -3163,28 +3200,31 @@ local function poll()
     if focusText and position and detailed then
         focusText = focusText .. ". " .. labels.position:format(position, count)
     end
-    local context = isHelpDialog(menu) and "" or modalText(menu)
-    local prompt = not itemReceipt and gameplay.menuPrompt(menu, count, position and control) or ""
+    local reward = searchRewardText(menu)
+    if reward == "" then spokenRewardContext = nil end
+    local context = isHelpDialog(menu) and "" or modalText(menu, reward)
+    local prompt = not itemReceipt and not rewardReceipt and gameplay.menuPrompt(menu, count, position and control) or ""
     local action = prompt ~= menuPromptKey and prompt or ""
     local tabMessage, nextSection = settingsTabMessage(menu)
     local nextFocus = tostring(call(control, "GetAddress")) .. ":" .. tostring(focusLabel) .. ":" .. tostring(detailed) .. ":" .. context
     if nextFocus ~= focusKey or tabMessage ~= "" or action ~= "" then
         local message = focusText or ""
         if tabMessage ~= "" then message = tabMessage .. (message ~= "" and ". " .. message or "") end
-        if context ~= "" and (itemReceipt or newMenu or not focusText) then
+        if context ~= "" and (itemReceipt or (reward ~= "" and reward ~= spokenRewardContext) or newMenu or not focusText) then
             local separator = context:match("[.!?]$") and " " or ". "
             message = message == "" and context or context .. separator .. message
         end
         if action ~= "" then message = action .. (message == "" and "" or " " .. message) end
         if message == "" or send("focus", message) then
             focusKey, menuKey = nextFocus, nextMenu
+            if reward ~= "" then spokenRewardContext = reward end
             if action ~= "" then menuPromptKey = action end
             if nextSection then
                 sectionKey = nextSection
             end
         end
     end
-    if itemReceipt then
+    if itemReceipt or rewardReceipt then
         if historyPending and send("review", historyPending) then historyPending = nil end
         return
     end
@@ -3337,6 +3377,7 @@ local function resetScene()
     approachMessage, spokenApproachMessage = nil, nil
     helpMessages, lastHelp = {}, nil
     itemReceiptInfo = {}
+    spokenRewardContext = nil
     sequenceKey, sectionKey = nil, nil
     focusText = nil
     bootSkipFocus, storySkip, storySkipSelected = nil, nil, nil
